@@ -43,3 +43,45 @@ class BatchWorker(QThread):
             except Exception as exc:  # noqa: BLE001
                 bad.append(f"{str(f).rsplit(chr(92), 1)[-1]}：{exc}")
         self.done.emit(ok, bad)
+
+
+class CancelableTask(QThread):
+    """可取消的后台任务。
+
+    fn(item, emit) 逐项执行；emit(i, n, msg) 回报进度。
+    items 为 None 时退化为单次调用 fn(emit)。
+    """
+
+    progress = Signal(int, int, str)
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, fn, items=None, parent=None):
+        super().__init__(parent)
+        self._fn = fn
+        self._items = list(items) if items is not None else None
+        self._cancel = False
+
+    def cancel(self):
+        """请求取消：置标志位并中断线程。"""
+        self._cancel = True
+        self.requestInterruption()
+
+    def _cancelled(self) -> bool:
+        return self._cancel or self.isInterruptionRequested()
+
+    def run(self):
+        try:
+            if self._items is None:
+                result = self._fn(self.progress.emit)
+            else:
+                result = []
+                n = len(self._items)
+                for i, item in enumerate(self._items, 1):
+                    if self._cancelled():      # 每项执行前检查，已取消则收尾
+                        break
+                    result.append(self._fn(item, self.progress.emit))
+            if not self._cancelled():
+                self.done.emit(result)
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(str(exc))

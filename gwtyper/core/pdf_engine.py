@@ -318,6 +318,30 @@ def compress(src, out) -> tuple[str, int, int]:
     return str(out), before, Path(str(out)).stat().st_size
 
 
+def stamp_page_numbers(src, out, fmt: str = "{n}", size: float = 10,
+                       margin_mm: float = 12, start: int = 1) -> tuple[str, int]:
+    """给每页底部居中盖页码（fmt 支持 {n} 当前页、{total} 总页数）。
+
+    用内置字体把号码写进原 PDF，不改动原有内容；返回 (输出路径, 页数)。
+    """
+    fitz = _fitz()
+    doc = fitz.open(str(src))
+    total = doc.page_count
+    m = max(4.0, float(margin_mm)) * 72.0 / 25.4
+    for i, page in enumerate(doc):
+        n = start + i
+        text = str(fmt or "{n}").replace("{n}", str(n)).replace("{total}", str(total))
+        w = page.rect.width
+        tw = fitz.get_text_length(text, fontname="china-s", fontsize=float(size))
+        x = max(m, (w - tw) / 2.0)
+        y = page.rect.height - m
+        page.insert_text((x, y), text, fontname="china-s", fontsize=float(size),
+                         color=(0, 0, 0), overlay=True)
+    doc.save(str(out), deflate=True, garbage=3)
+    doc.close()
+    return str(out), total
+
+
 def parse_pages(spec: str, total: int) -> list[int]:
     """'1-3,5' → [1,2,3,5]（1 起，超范围自动丢掉）。"""
     pages: list[int] = []

@@ -9,14 +9,16 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
 from ui.controls import DpiPicker
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QProgressBar, QPushButton,
-                               QSpinBox, QVBoxLayout, QWidget)
+from ui.filepanel import make_droppable
+from PySide6.QtWidgets import (QCheckBox, QInputDialog, QComboBox, QFileDialog, QFrame,
+                               QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMessageBox, QProgressBar,
+                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from gwtyper.core import formats as fmt
 from gwtyper.core import sysenv
 from gwtyper.core.convert import Options, convert
+from ui.strings import confirm, friendly
 
 
 class ConvertWorker(QThread):
@@ -31,11 +33,17 @@ class ConvertWorker(QThread):
         self.target = target
         self.out_dir = out_dir
         self.opt = opt
+        self._cancel = False  # 取消标志：每份开始前检查
+
+    def cancel(self):
+        self._cancel = True
 
     def run(self):
         ok, bad = 0, 0
         n = len(self.files)
         for i, f in enumerate(self.files, 1):
+            if self._cancel:  # 用户点了「取消」：处理完当前这份就停
+                break
             self.progress.emit(i, n, Path(f).name)
             try:
                 made = convert(f, self.target, self.out_dir, self.opt)
@@ -45,6 +53,28 @@ class ConvertWorker(QThread):
                 bad += 1
                 self.one_failed.emit(f, str(exc))
         self.finished_all.emit(ok, bad)
+
+
+class MergeImagesWorker(QThread):
+    """多张图片按顺序合成一个 PDF。"""
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, files, out, opt, parent=None):
+        super().__init__(parent)
+        self.files, self.out, self.opt = files, out, opt
+        self._cancel = False
+
+    def cancel(self):
+        self._cancel = True
+
+    def run(self):
+        try:
+            from gwtyper.core import convert as cv
+            made = cv.images_to_one_pdf(self.files, self.out, self.opt)
+            self.done.emit(made[0] if made else self.out)
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(str(exc))
 
 
 class ConvertPage(QWidget):
@@ -84,6 +114,7 @@ class ConvertPage(QWidget):
         h.setObjectName("H2")
         lv.addWidget(h)
         self.list = QListWidget()
+        make_droppable(self.list, lambda paths: self._add([Path(p) for p in paths]))
         lv.addWidget(self.list, 1)
         self.lbl_cnt = QLabel("0 个文件")
         self.lbl_cnt.setObjectName("Hint")
@@ -127,10 +158,16 @@ class ConvertPage(QWidget):
         row3.addStretch(1)
         rv.addLayout(row3)
 
+        self.chk_merge = QCheckBox("多张图片合并成一个 PDF（按上面的顺序合成一个文件）")
+        self.chk_merge.setVisible(False)
+        rv.addWidget(self.chk_merge)
         rv.addStretch(1)
         self.pb = QProgressBar()
         self.pb.setVisible(False)
         rv.addWidget(self.pb)
+        self.btn_cancel = QPushButton("取消")
+        self.btn_cancel.setVisible(False)
+        rv.addWidget(self.btn_cancel)
         self.lbl_status = QLabel("先添加文件")
         self.lbl_status.setObjectName("Hint")
         self.lbl_status.setWordWrap(True)
@@ -148,6 +185,7 @@ class ConvertPage(QWidget):
         self.btn_clear.clicked.connect(self.clear)
         self.btn_browse.clicked.connect(self.pick_out)
         self.btn_go.clicked.connect(self.run_convert)
+        self.btn_cancel.clicked.connect(self.cancel)
         self.combo.currentIndexChanged.connect(self._sync_note)
         self._refresh()
 
@@ -172,6 +210,8 @@ class ConvertPage(QWidget):
         self._refresh()
 
     def clear(self):
+        if self.files and not confirm(self, "清空文件列表", f"确定清空这 {len(self.files)} 个已添加的文件吗？\n（只清列表，不会删原文件）"):
+            return
         self.files.clear()
         self._refresh()
 
@@ -209,6 +249,10 @@ class ConvertPage(QWidget):
             self.lbl_note.setText("文档、表格、演示、图片都能互转；PDF 由内置引擎生成，不依赖办公软件。")
             return
         self.lbl_note.setText(fmt.TARGETS.get(key, {}).get("note", "") if key else "")
+        imgs = bool(self.files) and all(p.suffix.lower() in fmt.IMAGE_EXT for p in self.files)
+        self.chk_merge.setVisible(bool(key == "PDF" and imgs))
+        if not (key == "PDF" and imgs):
+            self.chk_merge.setChecked(False)
 
     def pick_out(self):
         d = QFileDialog.getExistingDirectory(self, "选择保存位置")
@@ -225,10 +269,24 @@ class ConvertPage(QWidget):
             QMessageBox.information(self, "还差一点", "先选目标格式和保存位置。")
             return
         opt = Options(dpi=self.dpi.value())
+        if key == "PDF" and self.chk_merge.isChecked():
+            name = QInputDialog.getText(self, "合并成一个 PDF", "文件名：", text="合并结果")[0].strip() or "合并结果"
+            dst = str(Path(out) / (name if name.lower().endswith(".pdf") else name + ".pdf"))
+            self.pb.setVisible(True); self.pb.setRange(0, 0)
+            self.btn_go.setEnabled(False); self.lbl_status.setText("正在合并…")
+            self.mw = MergeImagesWorker([str(p) for p in self.files], dst, opt, self)
+            self.mw.done.connect(lambda p: (self.pb.setVisible(False), self.btn_go.setEnabled(True),
+                                            self.lbl_status.setText(f"已生成：{p}")))
+            self.mw.failed.connect(lambda m: (self.pb.setVisible(False), self.btn_go.setEnabled(True),
+                                              self.lbl_status.setText("失败：" + m)))
+            self.mw.start()
+            return
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.files))
         self.pb.setValue(0)
         self.btn_go.setEnabled(False)
+        self.btn_cancel.setVisible(True)
+        self.btn_cancel.setEnabled(True)
         self.lbl_status.setText("正在转换…")
         self.worker = ConvertWorker([str(p) for p in self.files], key, out, opt, self)
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
@@ -238,12 +296,19 @@ class ConvertPage(QWidget):
         self._fails: list[str] = []
         self.worker.start()
 
+    def cancel(self):
+        if self.worker and self.worker.isRunning() and hasattr(self.worker, "cancel"):
+            self.worker.cancel()
+            self.btn_cancel.setEnabled(False)
+            self.lbl_status.setText("正在取消，等当前这份做完就停…")
+
     def _fail(self, f, msg):
-        self._fails.append(f"{Path(f).name}：{msg}")
+        self._fails.append(f"{Path(f).name}：{friendly(msg, '转换')}")
 
     def _done(self, ok, bad):
         self.pb.setValue(self.pb.maximum())
         self.btn_go.setEnabled(True)
+        self.btn_cancel.setVisible(False)
         lock = f"完成 {ok} 个" + (f"，失败 {bad} 个" if bad else "")
         self.lbl_status.setText(lock)
         if bad:

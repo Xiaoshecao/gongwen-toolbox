@@ -14,6 +14,13 @@ from gwtyper.core import table_style as TS
 
 from pages.workers import BatchWorker  # noqa: F401  (统一消息泵)
 from ui.filepanel import FilePanel, card, hint
+from ui.strings import friendly, term
+
+
+# 待 core/naming.py：输出命名统一从这里出
+def _table_layout_name(stem: str, suffix: str) -> str:
+    ext = ".xlsx" if suffix.lower() in (".xlsx", ".xlsm") else ".docx"
+    return f"{stem}-表格排版{ext}"
 
 
 class ApplyTableWorker(QThread):
@@ -30,11 +37,11 @@ class ApplyTableWorker(QThread):
         for i, f in enumerate(self.files, 1):
             self.progress.emit(i, n, Path(f).name)
             try:
-                dst = self.out_dir / (Path(f).stem + ("-表格排版.xlsx" if Path(f).suffix.lower() in (".xlsx", ".xlsm") else "-表格排版.docx"))
+                dst = self.out_dir / _table_layout_name(Path(f).stem, Path(f).suffix)
                 TS.apply_table(f, dst, self.style)
                 ok.append(str(dst))
             except Exception as exc:  # noqa: BLE001
-                bad.append((str(f), str(exc)))
+                bad.append((str(f), friendly(exc, "套用样式")))
         self.done.emit(ok, bad)
 
 
@@ -55,11 +62,11 @@ class TablePage(QWidget):
         t.setObjectName("H1")
         bar.addWidget(t)
         bar.addSpacing(14)
-        bar.addWidget(QLabel("表格样式"))
+        bar.addWidget(QLabel(term("表格样式")))
         self.combo = QComboBox()
         self.combo.setMinimumWidth(260)
         bar.addWidget(self.combo)
-        self.btn_learn = QPushButton("从样表学习…")
+        self.btn_learn = QPushButton(term("从样表学习…"))
         self.btn_learn.setToolTip("给一份已经排好的表格（Excel .xlsx 或 Word .docx），学出它的行高列宽、字体、边框和页边距")
         self.btn_del = QPushButton("删除样式")
         bar.addWidget(self.btn_learn)
@@ -71,7 +78,7 @@ class TablePage(QWidget):
         self.lbl_sum.setWordWrap(True)
         l1.addWidget(self.lbl_sum)
         root.addWidget(c1)
-        root.addWidget(hint("先用「从样表学习…」学一份 Excel 样表；以后把要排的表格（Excel）拖进来，点下面按钮就套上同样的列宽行高、字体和页边距。"))
+        root.addWidget(hint("先用「照样表学样式…」学一份 Excel 样表；以后把要排的表格（Excel）拖进来，点下面按钮就套上同样的列宽行高、字体和页边距。"))
 
         # ---- 文件 ----
         self.panel = FilePanel("要排版的表格文件", accept=(".xlsx", ".xlsm", ".xls", ".et"))
@@ -88,14 +95,14 @@ class TablePage(QWidget):
         row.addWidget(self.btn_pick)
         l2.addLayout(row)
         row2 = QHBoxLayout()
-        self.btn_go = QPushButton("按样式排版表格")
+        self.btn_go = QPushButton(term("按样式排版表格"))
         self.btn_go.setObjectName("Primary")
         self.btn_go.setEnabled(False)
         self.btn_open = QPushButton("打开输出文件夹")
         row2.addWidget(self.btn_go)
         row2.addWidget(self.btn_open)
         row2.addStretch(1)
-        self.status = QLabel("先学一个表格样式，再添加要排的文件")
+        self.status = QLabel("先学一个表格模板，再添加要排的文件")
         self.status.setObjectName("Hint")
         row2.addWidget(self.status)
         l2.addLayout(row2)
@@ -115,7 +122,7 @@ class TablePage(QWidget):
         self.combo.blockSignals(True)
         self.combo.clear()
         for st in TS.list_styles():
-            self.combo.addItem(st.get("name") or "表格样式", st.get("_path"))
+            self.combo.addItem(st.get("name") or "表格模板", st.get("_path"))
         self.combo.blockSignals(False)
         if keep:
             i = self.combo.findData(keep)
@@ -127,7 +134,7 @@ class TablePage(QWidget):
         p = self.combo.currentData()
         self._style = None
         if not p:
-            self.lbl_sum.setText("还没有表格样式——先点「从样表学习…」学一份。")
+            self.lbl_sum.setText("还没有表格模板——先点「照样表学样式…」学一份。")
             self._sync()
             return
         try:
@@ -144,20 +151,20 @@ class TablePage(QWidget):
         try:
             st = TS.learn_table(f)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "学不了", str(exc))
+            QMessageBox.warning(self, "学不了", friendly(exc, "照样表学样式"))
             return
-        name, ok = QInputDialog.getText(self, "给这个表格样式起个名字", "名字：",
-                                        text=st.get("name") or "表格样式")
+        name, ok = QInputDialog.getText(self, "给这个表格模板起个名字", "名字：",
+                                        text=st.get("name") or "表格模板")
         if not ok:
             return
         try:
             p = TS.save_style(st, (name or "").strip() or None)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "存不了", str(exc))
+            QMessageBox.warning(self, "存不了", friendly(exc, "保存表格模板"))
             return
         self._reload(keep=str(p))
         QMessageBox.information(self, "学好了",
-                                f"已保存表格样式「{self.combo.currentText()}」。\n\n{TS.describe(self._style or {})}")
+                                f"已保存表格模板「{self.combo.currentText()}」。\n\n{TS.describe(self._style or {})}")
 
     def delete_style(self):
         p = self.combo.currentData()
@@ -185,7 +192,7 @@ class TablePage(QWidget):
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "这个文件夹用不了", str(exc))
+            QMessageBox.warning(self, "这个文件夹用不了", friendly(exc, "准备输出文件夹"))
             return
         self.worker = ApplyTableWorker(files, self._style, out_dir)
         self.worker.progress.connect(lambda i, n, name: self.status.setText(f"[{i}/{n}] {name}"))

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""公文模板库（Qt 版）：通知/请示/报告/函/纪要/情况汇报/证明。"""
+"""公文模板库（Qt 版）：共 12 种（通知/请示/报告/函/纪要/情况汇报/证明等）。"""
 from __future__ import annotations
 
 import re
@@ -15,6 +15,7 @@ from gwtyper.core import sysenv
 from gwtyper.core import templates as T
 from ui.filepanel import card, hint
 from pages.tools_pages import _page_head
+from ui.strings import friendly
 
 
 class TemplatePage(QWidget):
@@ -23,7 +24,7 @@ class TemplatePage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head("公文模板库", "选一种，把空填上，直接出排好版的 Word"))
+        root.addLayout(_page_head("公文模板库", f"共 {len(T.TEMPLATES)} 种，选一种，把空填上，直接出排好版的 Word"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -106,6 +107,6 @@ class TemplatePage(QWidget):
                 self.status.setText(f"已生成：{alt}")
                 QMessageBox.information(self, "完成", f"原位置写不进去（需要管理员权限），已改存到：\n{alt}")
             except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, "生成失败", str(exc))
+                QMessageBox.warning(self, "生成失败", friendly(exc, "生成公文"))
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "生成失败", str(exc))
+            QMessageBox.warning(self, "生成失败", friendly(exc, "生成公文"))

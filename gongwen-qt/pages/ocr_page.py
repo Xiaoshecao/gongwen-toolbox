@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
+from ui.filepanel import make_droppable
 from ui.controls import DpiPicker
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -17,15 +18,21 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
 
 from gwtyper.core import ocr_text as ocr
 from gwtyper.core import sysenv
+from ui.strings import confirm, friendly, term
 
 MODES = [
     ("txt", "纯文字（.txt）", ".txt"),
-    ("docx_layout", "Word（按原版式，不逐句改）", ".docx"),
+    ("docx_layout", term("Word（按原版式，不逐句改）"), ".docx"),
     ("docx_text", "Word（一段一行，可以改字）", ".docx"),
-    ("double", "双层 PDF（能看也能搜）", ".pdf"),
+    ("double", term("双层 PDF（能看也能搜）"), ".pdf"),
 ]
 EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".pdf",
        ".docx", ".doc", ".wps", ".xlsx", ".pptx"}
+
+
+# 待 core/naming.py：输出文件名统一从这里出
+def _double_pdf_name(stem: str) -> str:
+    return f"{stem}-双层.pdf"
 
 
 class OcrWorker(QThread):
@@ -37,11 +44,17 @@ class OcrWorker(QThread):
     def __init__(self, files, mode, dpi, out_dir, parent=None):
         super().__init__(parent)
         self.files, self.mode, self.dpi, self.out_dir = files, mode, dpi, out_dir
+        self._cancel = False  # 取消标志：每份开始前检查
+
+    def cancel(self):
+        self._cancel = True
 
     def run(self):
         ok = bad = 0
         n = len(self.files)
         for i, f in enumerate(self.files, 1):
+            if self._cancel:  # 用户点了「取消」：处理完当前这份就停
+                break
             self.progress.emit(i, n, Path(f).name)
             try:
                 stem = Path(f).stem
@@ -53,7 +66,7 @@ class OcrWorker(QThread):
                     res = ocr.to_docx(f, out, dpi=self.dpi)
                     self.one.emit(f, "docx_layout_done", res)
                 elif self.mode == "double":
-                    out = str(Path(self.out_dir) / f"{stem}-双层.pdf")
+                    out = str(Path(self.out_dir) / _double_pdf_name(stem))
                     res = ocr.to_pdf_double(f, out, dpi=self.dpi)
                     self.one.emit(f, "double", res)
                 else:
@@ -153,6 +166,7 @@ class OcrPage(QWidget):
         h.setObjectName("H2")
         lv.addWidget(h)
         self.list = QListWidget()
+        make_droppable(self.list, lambda paths: [self._add(Path(p)) for p in paths])
         lv.addWidget(self.list, 1)
         self.lbl_cnt = QLabel("0 个文件")
         self.lbl_cnt.setObjectName("Hint")
@@ -188,7 +202,7 @@ class OcrPage(QWidget):
         rv.addLayout(row2)
 
         row3 = QHBoxLayout()
-        row3.addWidget(QLabel("识别精度"))
+        row3.addWidget(QLabel(term("识别精度")))
         self.dpi = DpiPicker(200, 120, 400)
         row3.addWidget(self.dpi)
         row3.addStretch(1)
@@ -198,6 +212,9 @@ class OcrPage(QWidget):
         self.pb = QProgressBar()
         self.pb.setVisible(False)
         rv.addWidget(self.pb)
+        self.btn_cancel = QPushButton("取消")
+        self.btn_cancel.setVisible(False)
+        rv.addWidget(self.btn_cancel)
         self.status = QLabel("先添加文件")
         self.status.setObjectName("Hint")
         self.status.setWordWrap(True)
@@ -214,6 +231,7 @@ class OcrPage(QWidget):
         self.btn_clear.clicked.connect(self.clear)
         self.btn_browse.clicked.connect(self.pick_out)
         self.btn_go.clicked.connect(self.run_ocr)
+        self.btn_cancel.clicked.connect(self.cancel)
         self.mode.currentIndexChanged.connect(self._sync_tip)
         self._sync_tip()
         self._refresh()
@@ -236,6 +254,8 @@ class OcrPage(QWidget):
             self._add(Path(p))
 
     def clear(self):
+        if self.files and not confirm(self, "清空文件列表", f"确定清空这 {len(self.files)} 个已添加的文件吗？\n（只清列表，不会删原文件）"):
+            return
         self.files.clear()
         self._refresh()
 
@@ -252,7 +272,7 @@ class OcrPage(QWidget):
             "txt": "只出文字，一段一行，方便再粘到别处。",
             "docx_layout": "按原来的版面排成 Word（字号、居中、缩进按位置估），可能需人工微调；这一种不弹改字窗。",
             "docx_text": "只保留文字，一段一行，统一仿宋三号；保存前可以改字。",
-            "double": "先认字 → 你核对修改 → 合成：下层原图、上层你改过的文字，能看也能搜。",
+            "double": "先认字 → 你核对修改 → 合成可搜索 PDF：下层原图、上层你改过的文字，文字能复制。",
         }
         self.lbl_tip.setText(tips.get(key, ""))
 
@@ -275,6 +295,8 @@ class OcrPage(QWidget):
         self.pb.setRange(0, len(self.files))
         self.pb.setValue(0)
         self.btn_go.setEnabled(False)
+        self.btn_cancel.setVisible(True)
+        self.btn_cancel.setEnabled(True)
         self.status.setText("正在识别…")
         self._queue.clear()
         self._fails: list[str] = []
@@ -282,15 +304,22 @@ class OcrPage(QWidget):
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                         self.status.setText(f"[{i}/{n}] {name}")))
         self.worker.one.connect(self._collect)
-        self.worker.one_failed.connect(lambda f, m: self._fails.append(f"{Path(f).name}：{m}"))
+        self.worker.one_failed.connect(lambda f, m: self._fails.append(f"{Path(f).name}：{friendly(m, '识别')}"))
         self.worker.finished_all.connect(lambda ok, bad: self._review(out))
         self.worker.start()
+
+    def cancel(self):
+        if self.worker and self.worker.isRunning() and hasattr(self.worker, "cancel"):
+            self.worker.cancel()
+            self.btn_cancel.setEnabled(False)
+            self.status.setText("正在取消，等当前这份做完就停…")
 
     def _collect(self, src, mode, res):
         self._queue.append((src, {"mode": mode, "res": res}))
 
     def _review(self, out_dir: str):
         self.pb.setValue(self.pb.maximum())
+        self.btn_cancel.setVisible(False)
         saved = 0
         total = len(self._queue)
         for i, (src, item) in enumerate(self._queue, 1):
@@ -311,7 +340,7 @@ class OcrPage(QWidget):
                     ocr.text_to_docx(dlg.result_text, str(Path(out_dir, f"{stem}.docx")))
                 saved += 1
             except Exception as exc:  # noqa: BLE001
-                self._fails.append(f"{stem}：{exc}")
+                self._fails.append(f"{stem}：{friendly(exc, '保存')}")
         self.btn_go.setEnabled(True)
         msg = f"完成 {saved} 个"
         if self._fails:

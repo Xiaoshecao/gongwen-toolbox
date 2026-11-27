@@ -52,9 +52,18 @@ def _style_fallback(p) -> tuple[str | None, float | None]:
 
 def _para_fmt(p) -> Fmt:
     pf = p.paragraph_format
+    # 有些 Word 文件写成 w:jc val="start"/"end"，python-docx 会抛 ValueError
+    try:
+        align = _ALIGN.get(int(pf.alignment)) if pf.alignment is not None else None
+    except Exception:
+        align = None
+    try:
+        line_rule = _LINE_RULE.get(int(pf.line_spacing_rule)) if pf.line_spacing_rule is not None else None
+    except Exception:
+        line_rule = None
     f = Fmt(
-        align=_ALIGN.get(int(pf.alignment)) if pf.alignment is not None else None,
-        line_rule=_LINE_RULE.get(int(pf.line_spacing_rule)) if pf.line_spacing_rule is not None else None,
+        align=align,
+        line_rule=line_rule,
         first_indent_pt=round(pf.first_line_indent.pt, 2) if pf.first_line_indent is not None else None,
         space_before_pt=round(pf.space_before.pt, 2) if pf.space_before is not None else None,
         space_after_pt=round(pf.space_after.pt, 2) if pf.space_after is not None else None,

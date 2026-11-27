@@ -11,7 +11,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from . import classify
+from . import classify, naming
 from .model import Doc, Para, Role
 from .parse_docx import parse
 
@@ -208,7 +208,7 @@ def apply(src: str | Path, rules: dict, out: str | Path | None = None,
     老格式（.doc/.wps）会先转 docx 再处理，输出一律是 .docx。
     """
     src = Path(src)
-    out = Path(out) if out else src.with_name(f"{src.stem}-排版后.docx")
+    out = Path(out) if out else src.with_name(naming.final_docx(src.stem))
     if out.resolve() == src.resolve():
         raise ValueError("输出路径不能与原文件相同")
 

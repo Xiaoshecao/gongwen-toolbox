@@ -13,6 +13,7 @@ from gwtyper.core import pdf_engine as pe
 from ui.filepanel import FilePanel, accept_suffix, card, hint
 from pages.workers import BatchWorker
 from pages.tools_pages import _page_head
+from ui.strings import friendly
 
 OPS = [
     ("encrypt", "加密（设个密码）"),
@@ -20,7 +21,16 @@ OPS = [
     ("compress", "瘦身（压缩体积）"),
     ("extract", "按页提取"),
     ("bookmark", "Word 导 PDF（带书签）"),
+    ("number", "加页码（可自定义格式）"),
 ]
+
+# 待 core/naming.py：各操作的输出后缀集中在这里
+_PDF_SUFFIX = {"encrypt": "-加密", "decrypt": "-去密码", "compress": "-瘦身",
+               "extract": "-抽页", "bookmark": "", "number": "-加页码"}
+
+
+def _pdf_out_name(stem: str, op: str) -> str:
+    return f"{stem}{_PDF_SUFFIX[op]}.pdf"
 
 
 class PdfToolsPage(QWidget):
@@ -52,10 +62,14 @@ class PdfToolsPage(QWidget):
         self.password.setPlaceholderText("密码")
         self.pages = QLineEdit()
         self.pages.setPlaceholderText("例如 1-3,5（不填就是全部）")
+        self.fmt = QLineEdit("— {n} —")
+        self.fmt.setPlaceholderText("页码格式，如 — {n} — 或 第 {n} 页 / 共 {total} 页")
         grid.addWidget(QLabel("密码"), 0, 0)
         grid.addWidget(self.password, 0, 1)
         grid.addWidget(QLabel("页码"), 1, 0)
         grid.addWidget(self.pages, 1, 1)
+        grid.addWidget(QLabel("页码格式"), 2, 0)
+        grid.addWidget(self.fmt, 2, 1)
         rl.addLayout(grid)
 
         row = QHBoxLayout()
@@ -94,6 +108,7 @@ class PdfToolsPage(QWidget):
         k = self.op.currentData()
         self.password.setEnabled(k in ("encrypt", "decrypt"))
         self.pages.setEnabled(k == "extract")
+        self.fmt.setEnabled(k == "number")
 
     def run(self):
         if self.worker and self.worker.isRunning():
@@ -112,9 +127,7 @@ class PdfToolsPage(QWidget):
 
         def one(src):
             src = Path(src)
-            dst = str(out / (src.stem + {"encrypt": "-加密", "decrypt": "-去密码",
-                                         "compress": "-瘦身", "extract": "-抽页",
-                                         "bookmark": ""}[k] + ".pdf"))
+            dst = str(out / _pdf_out_name(src.stem, k))
             if k == "encrypt":
                 pe.encrypt(str(src), dst, pwd)
             elif k == "decrypt":
@@ -126,6 +139,8 @@ class PdfToolsPage(QWidget):
                 pe.extract_pages(str(src), dst, spec or f"1-{total}")
             elif k == "bookmark":
                 office.word_to_pdf_bookmarked(str(src), dst)
+            elif k == "number":
+                pe.stamp_page_numbers(str(src), dst, self.fmt.text().strip() or "{n}")
 
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.panel.files))
@@ -134,7 +149,7 @@ class PdfToolsPage(QWidget):
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                          self.status.setText(f"[{i}/{n}] {name}")))
         self.worker.done.connect(self._done)
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "处理失败", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "处理失败", friendly(m, "处理 PDF")))
         self.worker.start()
 
     def _done(self, ok, bad):

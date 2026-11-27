@@ -72,13 +72,28 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        "tkinterdnd2", "matplotlib", "scipy",
+        "tkinter", "_tkinter", "tkinterdnd2", "tkinter.messagebox",
+        "tkinter.filedialog", "PIL.ImageTk", "matplotlib", "scipy",
         "pandas", "IPython", "notebook", "pytest", "setuptools",
         "PyQt5", "PyQt6", "PySide2", "wx",
     ],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
+# --- 体积优化：pymupdf 的 layout 模型(51MB)与 mupdf-devel 头文件(7MB)用不到，剔掉 ---
+def _keep_entry(_e):
+    _n = str(_e[0]).replace("\\", "/")
+    if _n.startswith("pymupdf/layout") or _n.startswith("pymupdf/mupdf-devel"):
+        return False
+    # 视频解码用不到（只做图片处理、OCR 走 imdecode），去掉 39MB 的 ffmpeg
+    if "opencv_videoio_ffmpeg" in _n:
+        return False
+    return True
+_before = len(a.datas) + len(a.binaries)
+a.datas = [d for d in a.datas if _keep_entry(d)]
+a.binaries = [b for b in a.binaries if _keep_entry(b)]
+print(f"[build_win.spec] 体积优化：剔除 {_before - len(a.datas) - len(a.binaries)} 个 pymupdf layout/devel 条目")
+
 
 exe = EXE(
     pyz,

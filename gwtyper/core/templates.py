@@ -100,6 +100,59 @@ TEMPLATES: dict[str, dict] = {
             ("day", "成文日期", "", False),
         ],
     },
+    "reply": {
+        "name": "批复",
+        "desc": "对下级请示的答复：同意/不同意 + 具体要求",
+        "fields": [
+            ("title", "标题（关于……的批复）", "关于同意开展××工作的批复", False),
+            ("to", "主送单位", "", False),
+            ("body", "正文（可多行，一段一行）", "你单位《关于……的请示》收悉。经研究，现批复如下：", True),
+            ("issuer", "落款单位", "", False),
+            ("day", "成文日期", "", False),
+        ],
+    },
+    "opinion": {
+        "name": "意见",
+        "desc": "对某项工作提出原则、任务和措施",
+        "fields": [
+            ("title", "标题（关于……的意见）", "关于进一步加强××工作的意见", False),
+            ("to", "主送单位", "", False),
+            ("body", "正文（可多行，一段一行）", "", True),
+            ("issuer", "落款单位", "", False),
+            ("day", "成文日期", "", False),
+        ],
+    },
+    "bulletin": {
+        "name": "通报",
+        "desc": "表彰、批评或情况通报",
+        "fields": [
+            ("title", "标题（关于……的通报）", "关于××工作情况的通报", False),
+            ("to", "主送单位", "", False),
+            ("body", "正文（可多行，一段一行）", "", True),
+            ("issuer", "落款单位", "", False),
+            ("day", "成文日期", "", False),
+        ],
+    },
+    "announce": {
+        "name": "公告",
+        "desc": "向社会公布重要事项（不写主送单位）",
+        "fields": [
+            ("title", "标题（××公告）", "××公告", False),
+            ("body", "正文（可多行，一段一行）", "", True),
+            ("issuer", "发布单位", "", False),
+            ("day", "成文日期", "", False),
+        ],
+    },
+    "duty": {
+        "name": "述职报告",
+        "desc": "个人年度述职：基本情况、主要工作、存在不足、下步打算",
+        "fields": [
+            ("title", "标题", "述职述廉报告", False),
+            ("who", "述职人（职务+姓名）", "", False),
+            ("body", "正文（可多行，一段一行）", "一、履职情况\n\n二、存在不足\n\n三、下步打算", True),
+            ("day", "成文日期", "", False),
+        ],
+    },
 }
 
 
@@ -206,7 +259,10 @@ def build(key: str, out, v: dict) -> Path:
         # 请示固定收尾
         if key == "request" and not _lines(v.get("ask")):
             _p(doc, "以上请示，请予批准。")
-        _sign(doc, v.get("issuer", ""), v.get("day", ""))
+        if key == "duty":
+            _sign(doc, v.get("who", ""), v.get("day", ""))
+        else:
+            _sign(doc, v.get("issuer", ""), v.get("day", ""))
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

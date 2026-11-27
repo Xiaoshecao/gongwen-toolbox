@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""办公小工具四页（Qt 版）：批量重命名 / 字数统计 / 扫描件纠偏 / 签到表·交接单。"""
+"""办公小工具四页（Qt 版）：批量重命名 / 字数统计 / 扫描件摆正·裁边 / 签到表·交接单。"""
 from __future__ import annotations
 
 import csv
@@ -18,9 +18,15 @@ from gwtyper.core import scanim, sysenv
 from gwtyper.core import pdf_engine
 from gwtyper.core.formdoc import write_table_docx as _write_table_docx
 from ui.filepanel import FilePanel, accept_suffix, card, hint
+from ui.strings import confirm, friendly, term
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 DOC_EXT = {".docx", ".doc", ".wps", ".rtf", ".pdf", ".txt", ".md", ".xlsx", ".pptx"}
+
+
+# 待 core/naming.py：输出命名统一从这里出
+def _deskew_name(stem: str, suffix: str) -> str:
+    return f"{stem}-摆正{suffix}"
 
 
 def _page_head(title: str, desc: str) -> QHBoxLayout:
@@ -147,13 +153,15 @@ class RenamePage(QWidget):
         if exists:
             QMessageBox.warning(self, "有同名文件", "这些名字已经存在，先改规则：\n" + "\n".join(x.name for x in exists[:8]))
             return
+        if plans and not confirm(self, "批量重命名", f"将重命名 {len(plans)} 个文件，继续？"):
+            return
         done, bad = 0, []
         for src, dst in plans:
             try:
                 src.rename(dst)
                 done += 1
             except Exception as exc:  # noqa: BLE001
-                bad.append(f"{src.name}：{exc}")
+                bad.append(f"{src.name}：{friendly(exc, '重命名')}")
         self.status.setText(f"改了 {done} 个" + (f"，失败 {len(bad)} 个" if bad else ""))
         if bad:
             QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]))
@@ -316,11 +324,11 @@ class DeskewWorker(QThread):
             self.progress.emit(i, n, src.name)
             try:
                 Path(self.out_dir).mkdir(parents=True, exist_ok=True)
-                out = Path(self.out_dir) / f"{src.stem}-摆正{src.suffix}"
+                out = Path(self.out_dir) / _deskew_name(src.stem, src.suffix)
                 scanim.fix(str(src), str(out), deskew=self.deskew, trim=self.trim)
                 ok += 1
             except Exception as exc:  # noqa: BLE001
-                bad.append(f"{src.name}：{exc}")
+                bad.append(f"{src.name}：{friendly(exc, '摆正裁边')}")
         self.done.emit(ok, bad)
 
 
@@ -330,7 +338,7 @@ class DeskewPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head("扫描件纠偏", "把拍歪的、带黑边的扫描页摆正、裁边（不改颜色）"))
+        root.addLayout(_page_head(term("扫描件纠偏"), "把拍歪的、带黑边的扫描页摆正、裁边（不改颜色）"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -502,4 +510,4 @@ class FormPage(QWidget):
             self.status.setText(f"已生成：{dst}")
             QMessageBox.information(self, "完成", f"生成好了：\n{dst}")
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "生成失败", str(exc))
+            QMessageBox.warning(self, "生成失败", friendly(exc, "生成表格"))

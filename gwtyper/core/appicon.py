@@ -8,8 +8,11 @@
 from __future__ import annotations
 
 import sys
-import tkinter as tk
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                      # 只为类型标注，运行时不导入 tkinter
+    import tkinter as tk
 
 from . import sysenv
 
@@ -35,12 +38,14 @@ def icon_paths() -> list[Path]:
     return uniq
 
 
-def apply_to(root: tk.Misc, title: str = "") -> bool:
+def apply_to(root: "tk.Misc", title: str = "") -> bool:
     """把图标挂到窗口上。成功返回 True。
 
     Windows：`iconbitmap(.ico)` 同时影响标题栏和任务栏；
     其它平台：`iconphoto` 用 PNG。两者都试一遍，哪个成功都算成功。
     """
+    import tkinter as tk
+
     paths = icon_paths()
     if not paths:
         return False

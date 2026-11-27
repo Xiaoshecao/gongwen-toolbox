@@ -14,8 +14,13 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout,
                                QPushButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from datetime import date
+
 from gwtyper.core import sysenv
 from gwtyper.core import villages as V
+from gwtyper.core import notice as _notice
+from gwtyper.core import archive as _archive
+from ui.strings import confirm, friendly, term
 
 COL_NAME, COL_STATE, COL_WHY = 0, 1, 2
 
@@ -62,7 +67,7 @@ class ChecklistPage(QWidget):
         self.preset.setMinimumWidth(150)
         pre.addWidget(self.preset, 1)
         self.btn_load = QPushButton("载入")
-        self.btn_save_preset = QPushButton("存为预设…")
+        self.btn_save_preset = QPushButton("存为常用名单…")
         pre.addWidget(self.btn_load)
         pre.addWidget(self.btn_save_preset)
         lv.addLayout(pre)
@@ -110,6 +115,14 @@ class ChecklistPage(QWidget):
         for b in (self.btn_scan, self.btn_all, self.btn_none, self.btn_export):
             row2.addWidget(b)
         rv.addLayout(row2)
+
+        row3 = QHBoxLayout()
+        self.btn_notice = QPushButton("生成通报 Word…")
+        self.btn_urge = QPushButton("生成催报通知…")
+        self.btn_archive = QPushButton("按单位归档…")
+        for b in (self.btn_notice, self.btn_urge, self.btn_archive):
+            row3.addWidget(b)
+        rv.addLayout(row3)
         body.addWidget(right, 2)
         root.addLayout(body, 1)
 
@@ -121,6 +134,9 @@ class ChecklistPage(QWidget):
         self.btn_all.clicked.connect(lambda: self.set_all(True))
         self.btn_none.clicked.connect(lambda: self.set_all(False))
         self.btn_export.clicked.connect(self.export_todo)
+        self.btn_notice.clicked.connect(lambda: self.make_notice(False))
+        self.btn_urge.clicked.connect(lambda: self.make_notice(True))
+        self.btn_archive.clicked.connect(self.do_archive)
         self.table.cellDoubleClicked.connect(self._toggle_row)
 
         self.reload()
@@ -179,23 +195,23 @@ class ChecklistPage(QWidget):
         try:
             names = V.load_preset(key)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "载入失败", str(exc))
+            QMessageBox.warning(self, "载入失败", friendly(exc, "载入名单"))
             return
         self.text.setPlainText("\n".join(names))
         QMessageBox.information(self, "已载入", f"「{key}」共 {len(names)} 个，确认后点「保存名单」。")
 
     def save_preset(self):
         if not self.text.toPlainText().strip():
-            QMessageBox.information(self, "名单是空的", "先写几个名称再存预设。")
+            QMessageBox.information(self, "名单是空的", "先写几个名称再存常用名单。")
             return
-        name, ok = QInputDialog.getText(self, "存为预设", "给这套名单起个名字：")
+        name, ok = QInputDialog.getText(self, "存为常用名单", "给这套名单起个名字：")
         if not ok or not name.strip():
             return
         names = [ln.strip() for ln in self.text.toPlainText().splitlines() if ln.strip()]
         V.save_preset(name.strip(), names)
         self.refresh_presets()
         self.preset.setCurrentText(name.strip())
-        QMessageBox.information(self, "已保存", f"预设「{name.strip()}」（{len(names)} 个）已保存。")
+        QMessageBox.information(self, "已保存", f"常用名单「{name.strip()}」（{len(names)} 个）已保存。")
 
     def import_excel(self):
         p, _ = QFileDialog.getOpenFileName(self, "选择 Excel", "", "Excel (*.xlsx *.xlsm)")
@@ -204,7 +220,7 @@ class ChecklistPage(QWidget):
         try:
             res = V.parse_excel_names(p)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "解析失败", str(exc))
+            QMessageBox.warning(self, "解析失败", friendly(exc, "解析名单"))
             return
         names = res.get("names") or []
         if not names:
@@ -214,7 +230,7 @@ class ChecklistPage(QWidget):
         QMessageBox.information(
             self, "解析完成",
             f"从第「{res.get('column', '')}」列读到 {len(names)} 个名称，已填进左边。\n"
-            "核对没问题就点「保存名单」；想留着下次用就点「存为预设」。")
+            "核对没问题就点「保存名单」；想留着下次用就点「存为常用名单」。")
 
     # ---- 台账 ----
     def _toggle_row(self, row, _col):
@@ -228,6 +244,11 @@ class ChecklistPage(QWidget):
         self.refresh()
 
     def set_all(self, done: bool):
+        if not self.names:
+            return
+        word = "全部已交" if done else "全部未交"
+        if not confirm(self, word, f"确定把这 {len(self.names)} 个都标成「{'已交' if done else '未交'}」吗？"):
+            return
         for n in self.names:
             self.status[n] = {"done": done, "why": "手动标记" if done else "", "src": "manual"}
         V.save_status(self.status)
@@ -241,6 +262,7 @@ class ChecklistPage(QWidget):
         files = [p for p in root.iterdir() if p.is_file()]
         if not files:
             files = [p for p in root.rglob("*") if p.is_file()]
+        self.scanned = [str(p) for p in files]
         hits = V.match_files(self.names, [str(p) for p in files]) or {}
         hits = {k: v for k, v in hits.items() if v}
         for name, hit in hits.items():
@@ -251,6 +273,74 @@ class ChecklistPage(QWidget):
         QMessageBox.information(
             self, "识别完成",
             f"扫了 {len(files)} 个文件，认出 {got} 个已交；还有 {len(self.names) - got} 个没认到。")
+
+    def _load_names_from_box(self):
+        names = [ln.strip() for ln in self.text.toPlainText().splitlines() if ln.strip()]
+        if names:
+            self.names = names
+        return self.names
+
+    def make_notice(self, urge: bool):
+        names = self._load_names_from_box()
+        if not names:
+            QMessageBox.information(self, "还没有名单", "先在左边填名单并保存。")
+            return
+        todo = [n for n in names if not (self.status.get(n) or {}).get("done")]
+        if not todo:
+            QMessageBox.information(self, "都交了", "全部交齐，不用发通报了。")
+            return
+        what = "材料报送情况" if not urge else "材料催报"
+        title = QInputDialog.getText(self, "标题", "标题", text=f"关于{what}的{'通报' if not urge else '通知'}")
+        if not title[1]:
+            return
+        deadline = ""
+        if urge:
+            d, ok = QInputDialog.getText(self, "截止时间（可不填）", "如：11月30日前")
+            if ok:
+                deadline = d.strip()
+        issuer, ok2 = QInputDialog.getText(self, "落款单位（可不填）", "如：发城镇人民政府")
+        if not ok2:
+            return
+        default = Path(sysenv.export_dir()) / f"{title[0].strip() or what}.docx"
+        p, _ = QFileDialog.getSaveFileName(self, "保存通报", str(default), "Word 文档 (*.docx)")
+        if not p:
+            return
+        try:
+            out = _notice.build(p, title[0].strip() or f"关于{what}的通报", names, self.status,
+                                deadline=deadline, unit="各村（单位）",
+                                issuer=issuer.strip(), day=date.today().strftime("%Y年%m月%d日"))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "生成失败", friendly(exc, "生成未交清单"))
+            return
+        QMessageBox.information(self, "已生成", f"{out}\n\n未交 {len(todo)} 个：\n" + "、".join(todo[:20]))
+
+    def do_archive(self):
+        names = self._load_names_from_box()
+        files = list(getattr(self, "scanned", []) or [])
+        if not files:
+            d = QFileDialog.getExistingDirectory(self, "选一个文件夹，里面是要归档的材料")
+            if not d:
+                return
+            root = Path(d)
+            files = [str(p) for p in root.iterdir() if p.is_file()] or \
+                    [str(p) for p in root.rglob("*") if p.is_file()]
+        if not files:
+            QMessageBox.information(self, "没有文件", "这个文件夹里没有文件。")
+            return
+        out_dir = QFileDialog.getExistingDirectory(self, "归档到哪个文件夹（会按单位建子文件夹）")
+        if not out_dir:
+            return
+        try:
+            res = _archive.archive(files, names, out_dir)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "归档失败", friendly(exc, "归档"))
+            return
+        done = res.get("done") or {}
+        unknown = res.get("unknown") or []
+        QMessageBox.information(
+            self, "归档完成",
+            f"归到 {len(done)} 个单位的文件夹；没认出来的 {len(unknown)} 个留在原处。\n\n"
+            f"输出目录：{res.get('out')}")
 
     def export_todo(self):
         todo = [n for n in self.names if not (self.status.get(n) or {}).get("done")]

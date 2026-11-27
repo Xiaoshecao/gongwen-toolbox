@@ -1,0 +1,161 @@
+/* =====================================================================
+   公文工具箱 v4.5 · 视觉优化建议令牌 + 组件样式（可直接贴进 ui/theme.py）
+   命名与现有 C 字典对齐；带 NEW/CHG 注释的是相对现状的改动点。
+   目标：4/8 栅格、字号阶梯、对比度达标、主次动作清晰、去双描边。
+   ===================================================================== */
+
+/* ---------- 1. 颜色令牌（建议在 theme.py 的 C 字典里替换/新增） ----------
+   下面每行格式：  key = 建议值   |  说明
+   —— 可直接照抄进 theme.py 的 C 字典 ——
+   canvas        = #EDEFF3  | 画布（保留）
+   surface       = #FFFFFF  | 卡片/侧栏（保留）
+   sunken        = #F6F7F9  | 表头/凹陷（保留）
+
+   border        = #E4E8EE  | 卡片描边（保留，装饰性）
+   border2       = #C3CBD6  | CHG 原 #D3D9E2：控件描边 1.42:1 → 更可辨
+   border2_hover = #AEB8C7  | NEW 控件悬停描边 2.00:1
+
+   text          = #1B2230  | 主文字 15.9:1
+   text2         = #5A6675  | 次文字 5.85:1（保留）
+   text3         = #667180  | CHG 原 #8A94A3：提示文字 3.07:1 → 4.95:1，达 AA
+
+   primary       = #2563EB  | 主色 5.17:1（保留）
+   primary_hover = #1D4ED8  | 6.70:1
+   primary_press = #163FA8  | CHG 加深一档，按下更实
+   primary_soft  = #E8EFFC  | 选中底（保留）
+   nav_active_fg = #1D4ED8  | CHG 导航选中文字：原 #2563EB 在 #E8EFFC 上仅 4.48:1，改后 5.80:1
+
+   seal          = #C82D2D  | NEW 品牌印章红，源自 icon 印章/红条 (200,45,45)
+   seal_soft     = #FBECEC  | NEW 印章红浅底
+
+   sel_bg        = #DCE7FB  | 表格选中底
+   sel_fg        = #12305F  | 表格选中文字 10.45:1（保留）
+
+   ok            = #0E9F6E  | 成功填充色（仅用于底/点，不用于小字）
+   ok_tx         = #0A7A54  | CHG 成功文字统一用它：5.35:1（原直接上 #0E9F6E 仅 3.39:1）
+   ok_soft       = #E6F6F0
+   warn          = #D97706 | warn_tx = #9A5B08 | warn_soft = #FDF3E4
+   err           = #DC2626 | err_tx  = #B01C1C | err_soft  = #FDECEC
+
+   间距（4/8 栅格）: 4, 8, 12, 16, 20, 24, 32
+   圆角: r_sm=6(按钮/输入)  r_md=8(卡片)  r_lg=10(弹窗/下拉)
+   控件高: small=28  default=32  large=36
+   字号阶梯: h1=22/600  h2=15/600  body=13/400  caption=12/400  hint=11/400
+   行高: h1=30 h2=22 body=20 caption=18 hint=16
+   字体: "Microsoft YaHei UI"（保留 pick_family 回退链）
+   ------------------------------------------------------------------ */
+
+/* ---------- 2. 基础 ---------- */
+QWidget { background: #EDEFF3; color: #1B2230; font-family: "Microsoft YaHei UI"; }
+QLabel, QCheckBox, QRadioButton { background: transparent; }
+QMainWindow, QDialog { background: #EDEFF3; }
+
+/* ---------- 3. 字号阶梯（CHG：解决 H2 13px < 正文 13.33px 的倒挂） ---------- */
+QLabel#H1 { font-size: 22px; font-weight: 600; }      /* 页面/窗口标题 */
+QLabel#H2 { font-size: 15px; font-weight: 600; }      /* 卡片标题 */
+QLabel#Muted { color: #5A6675; font-size: 13px; }     /* 副标题/说明 */
+QLabel#Hint  { color: #667180; font-size: 11px; }     /* 辅助提示，行高 16 */
+QLabel#Caption { color: #667180; font-size: 12px; }   /* NEW 小标题/字段说明 */
+
+/* ---------- 4. 侧边栏（宽度 198→208，8 的倍数） ---------- */
+QFrame#Sidebar { background: #FFFFFF; border-right: 1px solid #E4E8EE; }
+QWidget#NavBody { background: transparent; }
+QLabel#NavGroup {                                   /* CHG 3.64:1→5.43:1 */
+    color: #5F6B7A; font-size: 11px; font-weight: 600;
+    padding: 12px 14px 4px 14px; background: transparent;
+}
+QPushButton#NavItem {
+    text-align: left; padding: 7px 12px; margin: 1px 0;
+    border: none; border-radius: 6px; color: #1B2230; background: transparent;
+}
+QPushButton#NavItem:hover { background: #F3F5F9; }
+QPushButton#NavItem:checked {                        /* CHG 文字 #1D4ED8，左侧 3px 实心条 */
+    background: #E8EFFC; color: #1D4ED8; font-weight: 600;
+    border-left: 3px solid #2563EB; padding-left: 9px;
+}
+
+/* ---------- 5. 卡片（圆角统一 r_md=8；新增极轻投影可选） ---------- */
+QFrame#Card {
+    background: #FFFFFF; border: 1px solid #E4E8EE; border-radius: 8px;
+}
+
+/* ---------- 6. 按钮（高 32；主按钮右置、定宽；次按钮幽灵化） ---------- */
+QPushButton {
+    background: #FFFFFF; border: 1px solid #C3CBD6; border-radius: 6px;
+    padding: 0 14px; min-height: 32px; color: #1B2230;
+}
+QPushButton:hover { background: #F3F5F9; border-color: #AEB8C7; }
+QPushButton:pressed { background: #E9EDF4; }
+QPushButton:disabled { color: #667180; background: #F6F7F9; border-color: #E4E8EE; }
+
+QPushButton#Primary {
+    background: #2563EB; color: #FFFFFF; border: 1px solid #2563EB;
+    font-weight: 600; min-width: 96px;
+}
+QPushButton#Primary:hover   { background: #1D4ED8; border-color: #1D4ED8; }
+QPushButton#Primary:pressed { background: #163FA8; border-color: #163FA8; }
+
+/* NEW：弱化按钮（“清空/浏览…”等次要动作） */
+QPushButton#Ghost {
+    background: transparent; border: 1px solid transparent; color: #5A6675;
+}
+QPushButton#Ghost:hover { background: #F3F5F9; color: #1B2230; }
+
+/* ---------- 7. 输入类（高 32，圆角 6，聚焦 2px 主色环） ---------- */
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {
+    background: #FFFFFF; border: 1px solid #C3CBD6; border-radius: 6px;
+    padding: 4px 10px; min-height: 24px; selection-background-color: #E8EFFC;
+    selection-color: #1D4ED8;
+}
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: #AEB8C7; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QPlainTextEdit:focus, QTextEdit:focus { border: 2px solid #2563EB; padding: 3px 9px; }
+
+QComboBox::drop-down { width: 26px; border: none; background: transparent; }
+QComboBox QAbstractItemView {
+    background: #FFFFFF; border: 1px solid #C3CBD6; border-radius: 8px;
+    padding: 5px; outline: none; min-width: 170px;
+    selection-background-color: #E8EFFC; selection-color: #1D4ED8;
+}
+QComboBox QAbstractItemView::item { min-height: 28px; padding: 4px 10px; border-radius: 6px; }
+QComboBox QAbstractItemView::item:hover    { background: #F3F5F9; }
+QComboBox QAbstractItemView::item:selected { background: #E8EFFC; color: #1D4ED8; }
+
+/* ---------- 8. 表格（CHG：Card 内表格去外框，避免双描边；行高 32） ---------- */
+QTableView, QTableWidget {
+    background: #FFFFFF; alternate-background-color: #FAFBFC;
+    gridline-color: #EEF1F5; border: none; border-radius: 0;
+    selection-background-color: #DCE7FB; selection-color: #12305F;
+}
+QTableView::item, QTableWidget::item { padding: 6px 10px; }
+QHeaderView::section {
+    background: #F6F7F9; color: #5A6675; border: none;
+    border-bottom: 1px solid #E4E8EE; padding: 8px 10px;
+    font-weight: 600; font-size: 12px;
+}
+
+QListWidget {
+    background: #FFFFFF; border: 1px solid #E4E8EE; border-radius: 6px;
+    selection-background-color: #DCE7FB; selection-color: #12305F;
+}
+QListWidget::item { padding: 7px 10px; }
+QListWidget::item:hover { background: #F3F5F9; }
+
+/* ---------- 9. 状态芯片（NEW：替代清单页裸红绿字） ---------- */
+QLabel#BadgeOk   { background: #E6F6F0; color: #0A7A54; border-radius: 10px;
+                   padding: 2px 10px; font-size: 12px; font-weight: 600; }
+QLabel#BadgeErr  { background: #FDECEC; color: #B01C1C; border-radius: 10px;
+                   padding: 2px 10px; font-size: 12px; font-weight: 600; }
+QLabel#BadgeWarn { background: #FDF3E4; color: #9A5B08; border-radius: 10px;
+                   padding: 2px 10px; font-size: 12px; font-weight: 600; }
+
+/* ---------- 10. 滚动条（保留，宽度 10→12 更好点按） ---------- */
+QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; border: none; }
+QScrollBar::handle:vertical { background: #C3CBD6; min-height: 32px; border-radius: 5px; }
+QScrollBar::handle:vertical:hover { background: #AEB8C7; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; width: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+
+QScrollArea { background: transparent; border: none; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QStatusBar { background: #FFFFFF; border-top: 1px solid #E4E8EE; color: #5A6675; font-size: 12px; }

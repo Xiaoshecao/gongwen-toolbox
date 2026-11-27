@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""批量处理页（Qt 版）：图片压缩 / 文件查重 / 批量水印 / 脱敏 / 数据汇总 / 打印体检 / 名单比对。"""
+"""批量处理页（Qt 版）：图片压缩 / 文件查重 / 批量水印 / 打码 / 数据汇总 / 打印前检查 / 名单比对。"""
 from __future__ import annotations
 
 import csv
@@ -19,6 +19,16 @@ from gwtyper.core import pdf_engine
 from ui.filepanel import FilePanel, accept_suffix, card, hint
 from pages.workers import BatchWorker, FuncWorker
 from pages.tools_pages import IMG_EXT, DOC_EXT, _page_head
+from ui.strings import confirm, friendly, term
+
+
+# 待 core/naming.py：批量输出命名统一从这里出
+def _watermark_name(stem: str) -> str:
+    return f"{stem}-水印.pdf"
+
+
+def _mask_name(stem: str, suffix: str) -> str:
+    return f"{stem}-脱敏{suffix}"
 
 
 def _out_row(lay, default_name: str):
@@ -121,6 +131,9 @@ class ImageCompressPage(QWidget):
             return
         out = self.out.text().strip()
         Path(out).mkdir(parents=True, exist_ok=True)
+        clash = sum(1 for p in self.panel.files if (Path(out) / Path(p).name).exists())
+        if clash and not confirm(self, "覆盖已有文件", f"输出目录里已有 {clash} 个同名文件，继续会覆盖。确定继续吗？"):
+            return
         by_size = self.mode.currentData() == "size"
         side, q, kb = self.side.value(), self.quality.value(), self.target.value()
         self._rows = []
@@ -142,7 +155,7 @@ class ImageCompressPage(QWidget):
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                          self.status.setText(f"[{i}/{n}] {name}")))
         self.worker.done.connect(self._done)
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "压缩失败", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "压缩失败", friendly(m, "压缩图片")))
         self.worker.start()
 
     def _done(self, ok, bad):
@@ -300,6 +313,9 @@ class WatermarkPage(QWidget):
         out = Path(self.out.text().strip())
         out.mkdir(parents=True, exist_ok=True)
         op = float(self.opacity.value())
+        clash = sum(1 for p in self.panel.files if (out / _watermark_name(Path(p).stem)).exists())
+        if clash and not confirm(self, "覆盖已有文件", f"输出目录里已有 {clash} 个同名水印文件，继续会覆盖。确定继续吗？"):
+            return
 
         def one(src):
             src = Path(src)
@@ -308,7 +324,7 @@ class WatermarkPage(QWidget):
                 tmp = out / (src.stem + ".pdf")
                 cv.to_pdf(str(src), str(tmp), cv.Options())
                 pdf = tmp
-            watermark.apply(str(pdf), str(out / f"{src.stem}-水印.pdf"), text, opacity=op)
+            watermark.apply(str(pdf), str(out / _watermark_name(src.stem)), text, opacity=op)
 
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.panel.files))
@@ -317,7 +333,7 @@ class WatermarkPage(QWidget):
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                          self.status.setText(f"[{i}/{n}] {name}")))
         self.worker.done.connect(self._done)
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "加不上", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "加不上", friendly(m, "加水印")))
         self.worker.start()
 
     def _done(self, ok, bad):
@@ -328,14 +344,14 @@ class WatermarkPage(QWidget):
             QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]))
 
 
-# ---------------------------------------------------------------- 敏感信息脱敏
+# ---------------------------------------------------------------- 敏感信息打码
 class MaskPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head("敏感信息脱敏", "把手机号、身份证号、银行卡号打码；输出到新文件"))
+        root.addLayout(_page_head(term("敏感信息脱敏"), "把手机号、身份证号、银行卡号打码；输出到新文件"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -368,11 +384,14 @@ class MaskPage(QWidget):
         out = Path(self.out.text().strip())
         out.mkdir(parents=True, exist_ok=True)
         strict = self.chk_strict.isChecked()
+        clash = sum(1 for p in self.panel.files if (out / _mask_name(Path(p).stem, Path(p).suffix)).exists())
+        if clash and not confirm(self, "覆盖已有文件", f"输出目录里已有 {clash} 个同名打码文件，继续会覆盖。确定继续吗？"):
+            return
         tally = {"id": 0, "phone": 0, "bank": 0}
 
         def one(src):
             src = Path(src)
-            dst = out / (src.stem + "-脱敏" + src.suffix)
+            dst = out / _mask_name(src.stem, src.suffix)
             res = mask.run(str(src), str(dst), strict_id=strict) or {}
             for k in tally:
                 tally[k] += int(res.get(k, 0) or 0)
@@ -384,7 +403,7 @@ class MaskPage(QWidget):
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                          self.status.setText(f"[{i}/{n}] {name}")))
         self.worker.done.connect(lambda ok, bad: self._done(ok, bad, tally))
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "脱敏失败", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "脱敏失败", friendly(m, "打码")))
         self.worker.start()
 
     def _done(self, ok, bad, tally):
@@ -426,6 +445,9 @@ class MergeTablePage(QWidget):
             if p:
                 self.out.setText(p)
         btn.clicked.connect(browse)
+        self.chk_chart = QCheckBox("同时生成柱状图和饼图（按第一个文本列分类、第一个数值列求和）")
+        self.chk_chart.setChecked(True)
+        rl.addWidget(self.chk_chart)
         self.pb, self.status, self.btn_go = _run_bar(rl, "开始汇总")
         rl.addStretch(1)
         body.addWidget(right, 3)
@@ -442,30 +464,39 @@ class MergeTablePage(QWidget):
             return
         files = [str(p) for p in self.panel.files]
         dst = self.out.text().strip()
+        if dst and Path(dst).exists() and not confirm(self, "覆盖已有文件", f"「{Path(dst).name}」已经存在，继续会覆盖。确定继续吗？"):
+            return
         self.pb.setVisible(True)
         self.pb.setRange(0, 0)
         self.btn_go.setEnabled(False)
         self.status.setText("正在汇总…")
-        self.worker = FuncWorker(lambda prog: merge_tables.summarize(files, dst), self)
+        want_chart = self.chk_chart.isChecked()
+        self.worker = FuncWorker(lambda prog: merge_tables.summarize(files, dst, chart=want_chart), self)
         self.worker.done.connect(self._done)
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "汇总失败", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "汇总失败", friendly(m, "汇总表格")))
         self.worker.start()
 
     def _done(self, res):
         self.pb.setVisible(False)
         self.btn_go.setEnabled(True)
+        extra = ""
+        ch = res.get("chart") or {}
+        if ch.get("groups"):
+            extra = f"；图表：{ch.get('label')} × {ch.get('value')}，{ch['groups']} 组"
+        elif ch.get("error"):
+            extra = f"；{ch['error']}"
         self.status.setText(f"汇总 {res.get('files', 0)} 个表、{res.get('rows', 0)} 行、{res.get('cols', 0)} 列"
-                            f" → {self.out.text()}")
+                            f"{extra} → {self.out.text()}")
 
 
-# ---------------------------------------------------------------- 打印体检
+# ---------------------------------------------------------------- 打印前检查
 class PrintCheckPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head("打印体检", "打出来才发现有问题？先查越界、字号太小、行距太挤、图片太糊"))
+        root.addLayout(_page_head(term("打印体检"), "打出来才发现有问题？先查越界、字号太小、行距太挤、图片太糊"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -508,7 +539,7 @@ class PrintCheckPage(QWidget):
 
         self.worker = FuncWorker(job, self)
         self.worker.done.connect(self._done)
-        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "检查失败", m))
+        self.worker.failed.connect(lambda m: QMessageBox.warning(self, "检查失败", friendly(m, "打印前检查")))
         self.worker.start()
 
     def _done(self, rows):
@@ -585,7 +616,7 @@ class ListDiffPage(QWidget):
             target.setPlainText("\n".join(names))
             self.status.setText(f"读进 {len(names)} 个名字")
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "读不进来", str(exc))
+            QMessageBox.warning(self, "读不进来", friendly(exc, "读取名单"))
 
     def run(self):
         a = listdiff.parse(self.a.toPlainText())
