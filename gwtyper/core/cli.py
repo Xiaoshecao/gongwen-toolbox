@@ -99,8 +99,10 @@ def cmd_check(args) -> int:
         # 规则集名写错属于运行错误（2），不能混成「有必改」（1）
         print(f"!! 规则集加载失败：{type(e).__name__}: {e}")
         return 2
+    # 退出码按位或聚合：1=有必改，2=有文件打不开/运行错误，3=两者兼有。
+    # 不再用「crashed 覆盖成 2」的写法，否则同批里的必改信号会被吞掉，
+    # 也让结果不再依赖文件先后顺序。
     rc = 0
-    crashed = False
     entries = []
 
     for f in files:
@@ -115,7 +117,7 @@ def cmd_check(args) -> int:
             if getattr(args, "verbose", False):
                 import traceback
                 traceback.print_exc()
-            crashed = True
+            rc |= 2
 
     if args.out and entries:
         text = (reportmod.build_batch(entries, rules.get("name", ""))
@@ -130,8 +132,8 @@ def cmd_check(args) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8-sig")
         print(f"\n报告已保存：{out}")
-    # 0 通过 / 1 有必改 / 2 运行错误：崩溃优先，且不被文件顺序左右
-    return 2 if crashed else rc
+    # 0 通过 / 1 有必改 / 2 有文件打不开 / 3 两者兼有（按位或，与文件顺序无关）
+    return rc
 
 
 def cmd_format(args) -> int:
@@ -166,7 +168,6 @@ def cmd_format(args) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
 
     rc = 0
-    crashed = False
     for f in files:
         out = one if one is not None else (
             out_dir / naming.final_docx(f.stem) if out_dir is not None else None)
@@ -196,8 +197,9 @@ def cmd_format(args) -> int:
             if getattr(args, "verbose", False):
                 import traceback
                 traceback.print_exc()
-            crashed = True
-    return 2 if crashed else rc
+            rc |= 2
+    # 0 成功 / 2 有文件失败或自检未通过（format 不产生 1/3，语义见 README）
+    return rc
 
 
 def cmd_learn(args) -> int:

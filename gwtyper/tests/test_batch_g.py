@@ -106,7 +106,7 @@ def test_exit_code_has_error_is_one(tmp_path):
 
 
 def test_exit_code_crash_is_two_and_not_order_dependent(tmp_path):
-    """解析失败必须是 2，且不受文件先后顺序影响（旧版 rc=2 会顶掉 1）。"""
+    """位掩码：单「有必改」1、单「打不开」2，两者兼有 3，且与文件顺序无关。"""
     dirty = _copy_sample(tmp_path, "dirty.docx", which=DIRTY)
     profile = SAMPLES[DIRTY][1]
     missing = tmp_path / "缺失.docx"
@@ -114,9 +114,9 @@ def test_exit_code_crash_is_two_and_not_order_dependent(tmp_path):
     # 单跑：「有必改」是 1、「打不开」是 2
     assert _run(["check", str(dirty), "-p", profile]) == 1
     assert _run(["check", str(missing)]) == 2
-    # 「有必改 + 缺失」两种顺序都必须是 2（旧版一种 2、一种 3）
-    assert _run(["check", str(dirty), str(missing), "-p", profile]) == 2
-    assert _run(["check", str(missing), str(dirty), "-p", profile]) == 2
+    # 「有必改 + 缺失」两种顺序都必须是 3（1|2）
+    assert _run(["check", str(dirty), str(missing), "-p", profile]) == 3
+    assert _run(["check", str(missing), str(dirty), "-p", profile]) == 3
 
 
 def test_exit_code_bad_profile_is_two_not_one(tmp_path):
