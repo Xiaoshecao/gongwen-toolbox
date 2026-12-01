@@ -172,6 +172,9 @@ def cmd_learn(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from . import logsetup
+
+    logsetup.install()
     ap = argparse.ArgumentParser("gwtyper", description="公文格式体检与排版")
     sub = ap.add_subparsers(dest="cmd")
 
@@ -260,6 +263,10 @@ def cmd_doctor(args) -> int:
         print(f"资源目录       : {sysenv.resource_dir()}")
     except Exception as exc:  # noqa: BLE001
         _log.debug("已忽略异常：%s", exc)
+
+    from . import logsetup
+
+    print(f"日志文件       : {logsetup.log_file()}")
 
     print(f"\n首选引擎       : {office.engine_name()!r}")
     print(f"说明           : {office.engine_hint()}")
