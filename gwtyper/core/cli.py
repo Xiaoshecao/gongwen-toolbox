@@ -93,8 +93,14 @@ def cmd_check(args) -> int:
     if not files:
         print("没有找到 doc/docx")
         return 2
-    rules = rulesmod.load(args.profile)
+    try:
+        rules = rulesmod.load(args.profile)
+    except Exception as e:  # noqa: BLE001
+        # 规则集名写错属于运行错误（2），不能混成「有必改」（1）
+        print(f"!! 规则集加载失败：{type(e).__name__}: {e}")
+        return 2
     rc = 0
+    crashed = False
     entries = []
 
     for f in files:
@@ -106,7 +112,10 @@ def cmd_check(args) -> int:
             rc |= report(f, rules, args.threshold, args.all)
         except Exception as e:  # noqa: BLE001
             print(f"\n!! {f.name} 解析失败：{type(e).__name__}: {e}")
-            rc = 2
+            if getattr(args, "verbose", False):
+                import traceback
+                traceback.print_exc()
+            crashed = True
 
     if args.out and entries:
         text = (reportmod.build_batch(entries, rules.get("name", ""))
@@ -121,22 +130,51 @@ def cmd_check(args) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8-sig")
         print(f"\n报告已保存：{out}")
-    return rc
+    # 0 通过 / 1 有必改 / 2 运行错误：崩溃优先，且不被文件顺序左右
+    return 2 if crashed else rc
 
 
 def cmd_format(args) -> int:
+    from . import naming
     from .apply import apply
 
     files = _files(args.paths)
     if not files:
         print("没有找到 doc/docx")
         return 2
-    rules = rulesmod.load(args.profile)
+    try:
+        rules = rulesmod.load(args.profile)
+    except Exception as e:  # noqa: BLE001
+        print(f"!! 规则集加载失败：{type(e).__name__}: {e}")
+        return 2
+
+    # -o 语义：单文件时是文件或目录；多文件时只能是目录，不再静默丢弃
+    out_dir: Path | None = None
+    one: Path | None = None
+    if args.out:
+        raw = Path(args.out)
+        looks_file = raw.suffix.lower() in (".docx", ".doc")
+        if len(files) > 1 and looks_file:
+            print(f"!! -o 收到 {len(files)} 个文件却给了一个文件名：{raw}")
+            print("   多文件时 -o 只能是目录（例如 -o 输出目录/），或分开逐个传单文件。")
+            return 2
+        if looks_file:
+            one = raw
+        else:
+            out_dir = raw
+    if out_dir is not None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+
     rc = 0
+    crashed = False
     for f in files:
-        out = Path(args.out) if (args.out and len(files) == 1) else None
+        out = one if one is not None else (
+            out_dir / naming.final_docx(f.stem) if out_dir is not None else None)
         try:
-            path, doc, review = apply(f, rules, out, args.threshold)
+            renamed: list[tuple[Path, Path]] = []
+            path, doc, review = apply(
+                f, rules, out, args.threshold,
+                on_rename=lambda want, got: renamed.append((want, got)))
             # 先自检，不通过就删产物（P1-4：不让不合规的稿子冒充成品）
             sub = report(path, args.profile, args.threshold, False, quiet_ok=True)
             if sub != 0:
@@ -145,17 +183,21 @@ def cmd_format(args) -> int:
                 rc |= 2
                 continue
             print(f"\n已排版：{path}")
+            for want, got in renamed:
+                print(f"  目标 {want.name} 已存在，未覆盖：另存为 {got.name}")
             if review:
                 print(f"  跳过 {len(review)} 段待确认：")
                 for p in review:
                     print(f"    - 第{p.index + 1}段 「{p.text[:28]}」")
             rc |= sub
         except Exception as e:  # noqa: BLE001
-            print(f"\n!! {f.name} 排版失败：{type(e).__name__}: {e}")
-            import traceback
-            traceback.print_exc()
-            rc = 2
-    return rc
+            tip = "" if getattr(args, "verbose", False) else "（加 -v 看详细堆栈）"
+            print(f"\n!! {f.name} 排版失败：{type(e).__name__}: {e}{tip}")
+            if getattr(args, "verbose", False):
+                import traceback
+                traceback.print_exc()
+            crashed = True
+    return 2 if crashed else rc
 
 
 def cmd_learn(args) -> int:
@@ -186,12 +228,15 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("-t", "--threshold", type=float, default=0.45)
     c.add_argument("-a", "--all", action="store_true", help="列出全部段落角色")
     c.add_argument("-o", "--out", help="把报告另存为 txt（目录或不带扩展名的路径）")
+    c.add_argument("-v", "--verbose", action="store_true", help="出错时打印完整堆栈")
 
     f = sub.add_parser("format", help="排版并另存副本")
     f.add_argument("paths", nargs="+")
     f.add_argument("-p", "--profile", default="gb9704")
-    f.add_argument("-o", "--out", help="输出路径（仅单文件时有效）")
+    f.add_argument("-o", "--out",
+                   help="输出路径：单文件可给文件名；多文件只能是目录（会自动建）")
     f.add_argument("-t", "--threshold", type=float, default=0.45)
+    f.add_argument("-v", "--verbose", action="store_true", help="出错时打印完整堆栈")
 
     l = sub.add_parser("learn", help="从参照件反推规则集")
     l.add_argument("ref")
@@ -238,8 +283,9 @@ def cmd_double(args) -> int:
             src, out, dpi=args.dpi,
             progress=lambda m: print(f"  {m}", flush=True))
     except Exception as exc:  # noqa: BLE001
-        print(f"失败：{exc}")
-        return 1
+        # 运行错误（异常）与「转换失败」区分：异常一律 2
+        print(f"失败：{type(exc).__name__}: {exc}")
+        return 2
     print(f"完成：{out}")
     print(f"  {st.get('pages', 0)} 页｜文字页 {st.get('text_pages', 0)}｜"
           f"OCR 页 {st.get('ocr_pages', 0)}｜文字 {st.get('lines', 0)} 段")

@@ -201,16 +201,23 @@ def _style_table(doc, tspec: dict) -> int:
 
 
 def apply(src: str | Path, rules: dict, out: str | Path | None = None,
-          threshold: float = 0.45, overrides: dict[int, str] | None = None
-          ) -> tuple[Path, Doc, list[Para]]:
-    """排版并另存。默认输出 <原名>-排版后.docx，不覆盖原文件。
+          threshold: float = 0.45, overrides: dict[int, str] | None = None,
+          on_rename=None) -> tuple[Path, Doc, list[Para]]:
+    """排版并另存。默认输出 <原名>-排版后.docx。
 
+    目标文件已存在时**不覆盖**：自动改成 a(1).docx / a(2).docx 并在
+    on_rename(原定路径, 实际路径) 里通知调用方（GUI 弹提示、CLI 打一行）。
+    这样用户手改过的旧产物不会被下一次排版静默冲掉。
     老格式（.doc/.wps）会先转 docx 再处理，输出一律是 .docx。
     """
     src = Path(src)
     out = Path(out) if out else src.with_name(naming.final_docx(src.stem))
     if out.resolve() == src.resolve():
         raise ValueError("输出路径不能与原文件相同")
+    wanted = out
+    out = Path(naming.unique(out))
+    if out != wanted and on_rename is not None:
+        on_rename(wanted, out)
 
     doc: Doc = parse(src)
     auto, review = classify.classify(doc.paras, threshold, overrides)
