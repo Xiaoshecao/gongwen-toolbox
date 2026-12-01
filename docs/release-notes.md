@@ -1,7 +1,7 @@
 # 发布说明与升级指引（fix/gongwen-20261201）
 
 - 版本口径：**4.6**，唯一来源 `gongwen-qt/VERSION`（README 与打包版本资源均以此为准）。
-- 分支：`fix/gongwen-20261201`；本文对应 HEAD `e34f219`（本地提交，**未 push origin**）。
+- 分支：`fix/gongwen-20261201`；本文对应文档提交 `19b8825`（其父为 H 批 `ee18d68`），本地提交，**未 push origin**。
 - 日期：2026-12-01。
 - 依据：`D:\dsh\reports\` 下 code-review / ux-review / business-review / functional-test / fix-plan / fix-verification / perf-smoke / accessibility / readme-align / fixG 各报告，以及 `git log --oneline main..fix/gongwen-20261201`。本文只做汇总，不新增未经验证的结论。
 
@@ -94,7 +94,7 @@
 | E 回归 | 全量回归验证（只出报告，无代码提交） | `reports/fix-verification.md` |
 | F P2 收尾 | 结构收尾 | 本期未完成 |
 | G 打包 spec | Qt 两个打包 spec 补缺依赖 raise 与版本资源 | `36a6d04` |
-| H 第五批 G | 输出不覆盖、退出码契约、`check_linux` 假绿、`-o` 与 traceback | `e34f219` |
+| H 第五批 G | 输出不覆盖、退出码契约、`check_linux` 假绿、`-o` 与 traceback | `ee18d68` |
 | I 可访问性 | 暗色主题、高 DPI 不裁切、键盘全流程可达 | `5befe4c` |
 | J 手册文档 | 用户手册与 FAQ、退出码口径修正、去团队内部编号 | `318e0a6`、`bc1e0a3`、`b8192e9`、`a0b8b6b` |
 
@@ -109,7 +109,7 @@
 - 性能（`reports/perf-smoke.md`）：批量 check 60 条约 4.09s / 峰值 109.6MB；大 PDF 合并/加页码均 <1s；200+ 页 docx→PDF 287 页 14.72s、无丢字；3 轮 80 份内存无增长。
 - 可访问性（`reports/accessibility.md`）：5 组缩放 × 18 页无越界；对比度最低 4.78:1；Tab 200 次无卡死；18 页均可 Ctrl+Return。
 
-> 注：以上基线在 `b8192e91`；H 批（`e34f219`）之后需以「最终 HEAD 全量回归」报告为准，本文不替代发布门禁。
+> 注：以上基线在 `b8192e91`；H 批（`ee18d68`）之后需以「最终 HEAD 全量回归」报告为准，本文不替代发布门禁。
 
 ### 4-B 已知未修项与限制
 
