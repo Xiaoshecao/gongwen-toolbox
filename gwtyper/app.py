@@ -38,14 +38,6 @@ _log = logging.getLogger("gwtyper.app")
 
 
 
-
-
-
-
-
-
-
-
 class Base(tk.Tk if not _HAS_DND else TkinterDnD.Tk):  # type: ignore[misc]
     pass
 
