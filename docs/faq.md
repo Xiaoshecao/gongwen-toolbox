@@ -314,6 +314,6 @@ WPS 转换超时（120 秒）
 - `learn`：`0` 已生成；参照件读不了时是 `1`（异常直接抛出，不走 `2`）。
 - `doctor`：跑完即 `0`。
 
-**已知问题**：`-p` 写错规则集名（如 `-p no_such`）时，当前版本会打印一段 Python 堆栈并以 `1` 退出，而不是 `2`。修复登记在第五批 G2。
+**已知问题**：`-p` 写错规则集名（如 `-p no_such`）时，当前版本会打印一段 Python 堆栈并以 `1` 退出，而不是 `2`。这个问题已登记，后续版本会统一口径。在此之前，请先用 `-p gb9704`（或 `python -m gwtyper doctor` 查看可用规则集）确认名字再跑脚本。
 
 依据：`gwtyper/core/cli.py` 中 `report()` 返回 `0 if s["error"] == 0 else 1`；`cmd_check` 多文件时 `rc |= report(...)`、解析失败处 `rc = 2`；`cmd_format` 自检不过 `rc |= 2`；`cmd_pdf` 末尾 `return 1 if failed else 0`；`cmd_double` 异常 `return 1`。实测：`check` 合格稿 0 / 必改稿 1 / 缺失 2 / `[缺失,必改]` 3 / `[必改,缺失]` 2；`format` 批量 `[好,必改]` 0、`[好,缺失]` 2；`learn` 缺失 1；`pdf` 缺失 1；`check -p no_such` 1 且抛 `FileNotFoundError: 规则集不存在：no_such（可用：gb9704、news、report、发城）`。
