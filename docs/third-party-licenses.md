@@ -92,6 +92,7 @@
   3. 随包附 LGPL-3.0 全文、Qt 版权声明与 Qt 源码获取地址；
   4. 不得对 Qt 库做闭源修改后静态链接。
 - **Qt PDF 例外**：`PySide6.QtPdf` / `QtPdfWidgets` 属 GPL-3.0（Qt 官方对 QtPdf 只提供 GPL 与商业许可）。本项目整体 AGPL-3.0，与 GPL-3.0 兼容，故可用；但这条不能按 LGPL 解释。若单位要求完全避开 GPL/LGPL，购买 Qt 商业许可或去掉预览功能。
+- **QtPdf 的 GPL-3.0 义务（必须履行）**：分发包含 QtPdf 的构建时，须（1）随包附 GPL-3.0 全文与 Qt 版权声明；（2）向接收者提供对应源代码——本项目源码已公开（GitHub 仓库），Qt/PySide6 源码可从 Qt 官方取得；（3）GPLv3 与 AGPLv3 组合后整体仍以 AGPL-3.0 分发，**不得改为闭源**。若未打包 QtPdf（去掉版面预览），则此项义务不适用。
 
 ### 3.3 OpenCV：Apache-2.0，但 wheel 内置 FFmpeg（LGPL-2.1）
 
@@ -140,7 +141,7 @@
 1. **随包附许可证文本**：`LICENSE`（AGPL-3.0 全文）+ `THIRD_PARTY_NOTICES.md`（更新版本后）放入安装包根目录或「关于」可打开的位置。
 2. **PyMuPDF**：确认发布页同时提供源码获取方式（GitHub 仓库地址 + 对应 tag/源码包）；包内保留 PyMuPDF 版权声明。
 3. **PySide6/Qt**：确认 Qt 库为动态库、未被静态链接；随包附 LGPL-3.0 全文；在「关于」中写明 Qt 版本与源码地址。
-4. **QtPdf**：确认构建机安装了完整 PySide6（含 Addons）；在声明中把 QtPdf 标注为 GPL-3.0，不要写成 LGPL。
+4. **QtPdf**：确认构建机安装了完整 PySide6（含 Addons）；在声明中把 QtPdf 标注为 GPL-3.0（不要写成 LGPL）；若打包 QtPdf，须随包附 GPL-3.0 全文、Qt 版权声明并提供对应源代码，整体保持 AGPL-3.0 分发。
 5. **OpenCV/FFmpeg**：把 `opencv-python-headless` 的 `LICENSE-3RD-PARTY.txt` 一并打包，并在声明中注明 FFmpeg 为 LGPL-2.1、给出源码获取地址。
 6. **onnxruntime**：把 `onnxruntime/LICENSE` 与 `ThirdPartyNotices.txt` 一并打包。
 7. **PyInstaller**：保留其 `COPYING.txt` 与「打包例外」说明（构建产物分发合规的依据）。
