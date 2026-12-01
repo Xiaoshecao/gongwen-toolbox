@@ -14,7 +14,7 @@
 | D2 | `manual.md:79`「段落角色自动识别偶尔会认错」 | 「段落类型自动识别偶尔会认错」 | `gongwen-qt/ui/strings.py:20`：`"段落角色": "段落类型"` |
 | D3 | `manual.md` 1.4 快捷键列表缺 `Ctrl+Return` | 新增「任意页面：`Ctrl+Return` 触发当前页主按钮（行为见 1.5）」 | `gongwen-qt/ui/a11y.py:104-117`：`_go()` 运行时调用 `primary_button(_page)` 再 `click()`；`gongwen-qt/tests/test_a11y.py::test_ctrl_return_follows_primary_after_state_change` |
 | D4 | `manual.md` 无暗色主题/高 DPI/非阻塞反馈说明 | 新增「### 1.5 界面显示与反馈」：主题三档、高 DPI 自动缩放、状态栏 3~8 秒非阻塞提示、`Ctrl+Return` | `gongwen-qt/ui/theme.py:65-80`（DARK 对比度注释 ≥4.5:1）、`theme.py:165`（FONT_SCALES 1.0/1.15/1.3）；`gongwen-qt/ui/feedback.py:1-10`（成功/进度走状态栏，不弹模态）；`ui/main_window.py:266-322`（`notify/busy/idle` 写状态栏） |
-| D5 | `manual.md:295`「界面右下角会提示缺哪个」 | 「窗口底部状态栏会提示缺哪个」 | `gongwen-qt/ui/feedback.py:1-10` 与 `ui/main_window.py:266-322`：成功/提示统一走底部状态栏；`ui/theme.py:265` 状态栏按钮高度回到 22px |
+| D5 | `manual.md:295`「界面右下角会提示缺哪个」 | 原描述删除位置，不承诺状态栏提示；改为「可用 `python -m gwtyper doctor` 自查缺哪款（4.6 界面不常驻缺字体提示）」 | `gongwen-qt` 全仓 grep「缺字体/missing/font」0 命中；缺字体仅在 `gwtyper/core/pdfwrite.py:339` 写 `_log.info`；3.x Tk 曾在 `gwtyper/app.py:443-444 font_hint` |
 | D6 | `manual.md` 2.2 未说明空列表不可选格式、进度位置 | 新增：空列表目标格式框不可选，提示「先添加文件（加完才能选要转成什么）」；转换进度显示在窗口底部状态栏 | `gongwen-qt/pages/convert_page.py:237-242/269`（空下拉提示）；`ui/feedback.py:busy()` |
 | D7 | `faq.md:242-249` Q16 只讲字号，未提主题/高 DPI/`Ctrl+Return` | Q16 扩为：字号三档、主题三档（暗色对比度 ≥4.5:1）、高 DPI 自动适配、快捷键含 `Ctrl+Return` | `ui/theme.py:65-80/165`；`ui/main_window.py:334-388`（显示菜单：主题/字号）；`ui/a11y.py:104-117` |
 | D8 | `faq.md:261` Q18 标题「自定义格式标准」 | 「自定义排版规范」 | `ui/strings.py:19` |
