@@ -2,6 +2,7 @@
 """文本层体检：逐段比对实测格式与规则，产出问题清单。只读。"""
 from __future__ import annotations
 
+from .doc_check import is_header_line, is_send_to
 from .model import Doc, Finding, Role
 
 CHECK_FIELDS = ["font", "size_pt", "line_pt", "align", "first_indent_chars"]
@@ -53,6 +54,8 @@ def check(doc: Doc, rules: dict, tol: float = 0.6, text: bool = True) -> list[Fi
     roles = rules.get("roles", {})
 
     for p in doc.paras:
+        if is_header_line(p.text):
+            continue
         if p.role == Role.BLANK:
             continue
         spec = roles.get(p.role.value)
@@ -98,7 +101,8 @@ def check(doc: Doc, rules: dict, tol: float = 0.6, text: bool = True) -> list[Fi
                                ALIGN_CN.get(spec["align"], spec["align"])))
 
         # 首行缩进
-        if p.role not in NO_INDENT and "first_line_chars" in spec:
+        if (p.role not in NO_INDENT and "first_line_chars" in spec
+                and not is_send_to(p.text)):   # 主送机关顶格，不查首行缩进
             want = spec["first_line_chars"]
             size = (dom.size_pt if dom and dom.size_pt else None) or spec.get("size_pt") or 16
             if f.first_indent_chars is not None:
@@ -140,11 +144,12 @@ def check(doc: Doc, rules: dict, tol: float = 0.6, text: bool = True) -> list[Fi
                 out.append(Finding(None, "page", cn, f"{got:g}cm", f"{pg[k]:g}cm"))
 
     if text:
-        from .doc_check import check_elements
+        from .doc_check import check_elements, check_header
         from .text_check import check_text
 
         out.extend(check_text(doc))
         out.extend(check_elements(doc))
+        out.extend(check_header(doc, rules))
     return out
 
 

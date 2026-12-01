@@ -88,9 +88,12 @@ def classify_one(p: Para) -> Para:
         else:
             add(Role.TABLE_CAPTION, 5, f"字体{font}但只有{size:g}磅")
     if font in HEI:
-        add(Role.H1, 5, f"字体{font}")
-        if short and not ends_dot:
-            add(Role.H1, 2, "短且无句号")
+        # 黑体大标题（居中且 ≥20 磅）本身就是标题，不能再加一级标题的分，
+        # 否则「黑体+短句+无句号」累计 8 分会被判成 H1（P1-4）。
+        if not (centered and size >= 20):
+            add(Role.H1, 5, f"字体{font}")
+            if short and not ends_dot:
+                add(Role.H1, 2, "短且无句号")
     if font.startswith(KAI_PREFIX):
         add(Role.H2, 2, f"字体{font}")
     if font.startswith(FANGSONG_PREFIX):
@@ -103,7 +106,7 @@ def classify_one(p: Para) -> Para:
         add(Role.BODY, 3, "句号收尾")
         add(Role.H1, -2, "标题不以句号收尾")
         add(Role.H2, -2, "标题不以句号收尾")
-    if short and not ends_dot:
+    if short and not ends_dot and not (centered and size >= 20):
         add(Role.H1, 1, "短且无句号")
 
     if not score:

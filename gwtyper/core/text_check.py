@@ -220,7 +220,10 @@ def _check_sequence(paras: list[Para]) -> list[Finding]:
 
 def check_text(doc: Doc) -> list[Finding]:
     out: list[Finding] = []
-    texty = [p for p in doc.paras if p.text.strip() and p.role in TEXT_ROLES]
+    from .doc_check import is_header_line
+
+    texty = [p for p in doc.paras if p.text.strip()
+             and p.role in TEXT_ROLES and not is_header_line(p.text)]
     for p in texty:
         out.extend(_check_para(p))
     out.extend(_check_sequence(texty))

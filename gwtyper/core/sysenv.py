@@ -6,6 +6,7 @@ Linux/macOS：遵循 XDG，数据在 ~/.local/share/公文排版工具，缓存�
 """
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -15,6 +16,7 @@ APP_TITLE = "公文工具箱"
 # 目录名故意还用旧名：用户已经在 %LOCALAPPDATA%\公文排版工具\rules 里存了自己的
 # 格式标准（如 发城.yaml），改成新名会让这些设置"消失"。改名只改窗口标题。
 APP_NAME = "公文排版工具"
+_log = logging.getLogger("gwtyper.core.sysenv")
 IS_WIN = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
@@ -75,8 +77,8 @@ def open_with_default(path: str | Path) -> None:
             subprocess.Popen(["open", path])
         else:
             subprocess.Popen(["xdg-open", path])
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
 
 
 def reveal(path: str | Path) -> None:
@@ -93,8 +95,8 @@ def reveal(path: str | Path) -> None:
         else:
             # 没有统一的「在文件夹中选中」，退化为打开所在目录
             subprocess.Popen(["xdg-open", str(path.parent if path.is_file() else path)])
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
 
 
 def prefs_path() -> Path:
@@ -113,8 +115,8 @@ def load_prefs() -> dict:
         if f.is_file():
             data = json.loads(f.read_text(encoding="utf-8"))
             return data if isinstance(data, dict) else {}
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     return {}
 
 
@@ -124,8 +126,8 @@ def save_prefs(prefs: dict) -> None:
     try:
         prefs_path().write_text(
             json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
 
 
 def desktop_dir() -> Path:
@@ -149,8 +151,8 @@ def desktop_dir() -> Path:
                 p = Path(buf.value)
                 if p.is_dir():
                     return p
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     else:
         try:
             import subprocess
@@ -160,8 +162,8 @@ def desktop_dir() -> Path:
             got = r.stdout.decode("utf-8", "replace").strip()
             if got and Path(got).is_dir():
                 return Path(got)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     for cand in (Path.home() / "Desktop", Path.home() / "桌面"):
         if cand.is_dir():
             return cand
@@ -177,8 +179,8 @@ def open_folder(folder: str | Path) -> None:
             subprocess.Popen(["open", str(folder)])
         else:
             subprocess.Popen(["xdg-open", str(folder)])
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
 
 
 def log_path(name: str = "error.log") -> Path:
@@ -207,8 +209,8 @@ def documents_dir() -> Path:
                 p = Path(buf.value)
                 if p.is_dir():
                     return p
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     return Path.home()
 
 

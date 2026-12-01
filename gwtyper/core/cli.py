@@ -134,13 +134,19 @@ def cmd_format(args) -> int:
         out = Path(args.out) if (args.out and len(files) == 1) else None
         try:
             path, doc, review = apply(f, rules, out, args.threshold)
+            # 先自检，不通过就删产物（P1-4：不让不合规的稿子冒充成品）
+            sub = report(path, args.profile, args.threshold, False, quiet_ok=True)
+            if sub != 0:
+                Path(path).unlink(missing_ok=True)
+                print(f"\n!! {f.name} 排版后自检未通过（退出码 {sub}），已删除产物：{path.name}")
+                rc |= 2
+                continue
             print(f"\n已排版：{path}")
             if review:
                 print(f"  跳过 {len(review)} 段待确认：")
                 for p in review:
                     print(f"    - 第{p.index + 1}段 「{p.text[:28]}」")
-            # 排版后自检
-            rc |= report(path, args.profile, args.threshold, False, quiet_ok=True)
+            rc |= sub
         except Exception as e:  # noqa: BLE001
             print(f"\n!! {f.name} 排版失败：{type(e).__name__}: {e}")
             import traceback

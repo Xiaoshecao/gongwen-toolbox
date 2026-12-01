@@ -19,6 +19,9 @@ TEMPLATES: dict[str, dict] = {
         "name": "通知",
         "desc": "关于××的通知：主送单位、事项、时间地点、要求",
         "fields": [
+            ("org_mark", "版头（发文机关标志，如 ××局文件，可留空）", "", False),
+            ("doc_no", "发文字号（如 ×政发〔2026〕5号，可留空）", "", False),
+            ("signer", "签发人（可留空）", "", False),
             ("title", "标题（关于……的通知）", "关于做好当前工作的通知", False),
             ("to", "主送单位", "", False),
             ("body", "正文（可多行，一段一行）", "", True),
@@ -191,6 +194,43 @@ def _p(doc, text, font=BODY_FONT, size=16, bold=False, align="justify",
     return p
 
 
+def _field_page(par, size_pt: float = 14, font: str = "宋体") -> None:
+    """插入 PAGE 域——公文页码必须是域，不能是死字。"""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    run = par.add_run()
+    _set_run(run, font, size_pt)
+    fld = OxmlElement("w:fldSimple")
+    fld.set(qn("w:instr"), " PAGE ")
+    r = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.text = "1"
+    r.append(t)
+    fld.append(r)
+    par._p.append(fld)
+
+
+def _add_page_number(doc, fmt: str = "— {n} —") -> None:
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Pt
+
+    pre, _, post = fmt.partition("{n}")
+    for sec in doc.sections:
+        foot = sec.footer
+        foot.is_linked_to_previous = False
+        par = foot.paragraphs[0] if foot.paragraphs else foot.add_paragraph()
+        for r in list(par.runs):
+            r._element.getparent().remove(r._element)
+        par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        par.paragraph_format.first_line_indent = Pt(0)
+        if pre:
+            _set_run(par.add_run(pre), "宋体", 14)
+        _field_page(par)
+        if post:
+            _set_run(par.add_run(post), "宋体", 14)
+
+
 def _new_doc():
     from docx import Document
     from docx.shared import Cm
@@ -200,6 +240,7 @@ def _new_doc():
     s.page_width, s.page_height = Cm(21.0), Cm(29.7)
     s.top_margin, s.bottom_margin = Cm(3.7), Cm(3.5)
     s.left_margin, s.right_margin = Cm(2.8), Cm(2.6)
+    _add_page_number(doc)      # 页码域随模板一起生成（P0-4）
     return doc
 
 
@@ -210,9 +251,10 @@ def _lines(text: str) -> list[str]:
 def _sign(doc, issuer: str, day: str) -> None:
     d = day.strip() or f"{date.today().year}年{date.today().month}月{date.today().day}日"
     _p(doc, "", indent=0)
+    # GB/T 9704：落款与成文日期都用正文仿宋字号，不是楷体（P0-4）
     if issuer.strip():
-        _p(doc, issuer.strip(), font=KAI, align="right", indent=0)
-    _p(doc, d, font=KAI, align="right", indent=0)
+        _p(doc, issuer.strip(), font=BODY_FONT, align="right", indent=0)
+    _p(doc, d, font=BODY_FONT, align="right", indent=0)
 
 
 def build(key: str, out, v: dict) -> Path:
@@ -248,6 +290,17 @@ def build(key: str, out, v: dict) -> Path:
             _p(doc, f"{i}. {ln}" if not ln[:1].isdigit() else ln)
         _sign(doc, v.get("issuer", ""), v.get("day", ""))
     else:
+        # 红头文件的三件套，给了才画（P0-7）
+        org = str(v.get("org_mark") or "").strip()
+        dno = str(v.get("doc_no") or "").strip()
+        sgn = str(v.get("signer") or "").strip()
+        if org:
+            _p(doc, org, font=TITLE_FONT, size=22, align="center", indent=0, line=36, after=0)
+        if dno:
+            _p(doc, dno, font=BODY_FONT, size=16, align="left", indent=0, line=28, after=0)
+        if sgn:
+            _p(doc, f"签发人：{sgn}", font=BODY_FONT, size=16, align="right",
+               indent=0, line=28, after=0)
         _p(doc, v.get("title", kinds), font=TITLE_FONT, size=22, align="center", indent=0, line=32, after=18)
         to = str(v.get("to") or "").strip()
         if to:

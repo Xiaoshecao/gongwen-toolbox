@@ -24,6 +24,7 @@ PDF 又是最需要稳的一环，所以自己排。
 """
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -324,6 +325,16 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
                 _draw_table(state, need, table, pool, whole, left,
                             print_w, bottom)
 
+        # 版面校验：实际写入字数明显少于原文，说明有字体没生效、字被吞了
+        expected = sum(len(p.text.strip()) for p in doc.paragraphs)
+        expected += sum(len(c.text.strip()) for t in doc.tables
+                        for r in t.rows for c in r.cells)
+        drawn = state.get("drawn", 0)
+        logging.getLogger("gwtyper.pdfwrite").info(
+            "PDF 写入 %d 字 / 原文 %d 字", drawn, expected)
+        if expected and drawn < expected * 0.8:
+            raise PureError(
+                f"版面校验失败：只写入 {drawn} 字，原文 {expected} 字，""疑似字体缺失导致漏字，已中止")
         out.save(str(dst), deflate=True, garbage=3)
     finally:
         out.close()
@@ -353,7 +364,7 @@ def _font_alias(sub) -> str:
     排出来全是一个样子。按文件分配别名才能各归各。
     """
     if sub is None:
-        return "F1"
+        return "china-s"      # PyMuPDF 内置 CJK 字体，不注册也能写
     key = str(sub)
     if key not in _FONT_NAMES:
         _FONT_NAMES[key] = f"F{len(_FONT_NAMES) + 1}"
@@ -366,8 +377,11 @@ def _register(page, sub) -> str:
     if sub:
         try:
             page.insert_font(fontname=alias, fontfile=str(sub))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            # 注册不了字体还继续画，结果是「文件生成成功但整篇没有字」，
+            # 用户完全看不出来。这里必须硬失败（P1-1）。
+            raise PureError(
+                f"字体注册失败：{sub}；为避免导出空白 PDF，已中止（{exc}）") from exc
     return alias
 
 
@@ -422,11 +436,10 @@ def _draw_paragraph(state, need, text, sub, font_name, size_pt, line_pt,
         try:
             page.insert_text((x, baseline), line, fontname=alias,
                              fontsize=size_pt, color=(0, 0, 0))
-        except Exception:  # noqa: BLE001
-            try:
-                page.insert_text((x, baseline), line, fontsize=size_pt)
-            except Exception:  # noqa: BLE001
-                pass
+        except Exception as exc:  # noqa: BLE001
+            raise PureError(
+                f"写入文字失败（字体 {alias}）：{exc}") from exc
+        state["drawn"] = state.get("drawn", 0) + len(line)
         state["y"] += line_pt
 
 
@@ -457,8 +470,9 @@ def _draw_table(state, need, table, pool, whole, left, print_w, bottom):
             try:
                 page.insert_text((left + i * col_w + 3, y0 + row_h * 0.7),
                                  txt, fontname=alias, fontsize=size_pt)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                raise PureError(f"写入表格文字失败（字体 {alias}）：{exc}") from exc
+            state["drawn"] = state.get("drawn", 0) + len(txt)
         state["y"] += row_h
 
     head = rows[0]
@@ -545,8 +559,8 @@ def xlsx_to_pdf(src: str | Path, dst: str | Path,
                 try:
                     p.insert_text((left, top - 6), f"【{ws.title}】",
                                   fontname=sheet["alias"], fontsize=11)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    raise PureError(f"写入表名失败（字体 {sheet['alias']}）：{exc}") from exc
                 return p
 
             new_sheet_page()
@@ -572,8 +586,8 @@ def xlsx_to_pdf(src: str | Path, dst: str | Path,
                         sheet["page"].insert_text(
                             (x + 2, y + row_h * 0.72), txt,
                             fontname=sheet["alias"], fontsize=size)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:  # noqa: BLE001
+                        raise PureError(f"写入表格文字失败：{exc}") from exc
                     x += widths[i]
                 try:
                     sheet["page"].draw_line((left, y), (right, y),
@@ -660,8 +674,9 @@ def text_to_pdf(src: str | Path, dst: str | Path,
                 try:
                     page.insert_text((left, y + size_pt), chunk,
                                      fontname=alias, fontsize=size_pt)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    raise PureError(f"写入文字失败（字体 {alias}）：{exc}") from exc
+                state["drawn"] = state.get("drawn", 0) + len(chunk)
                 y += line_pt
         out.save(str(dst), deflate=True, garbage=3)
     finally:
