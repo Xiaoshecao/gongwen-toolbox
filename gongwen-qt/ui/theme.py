@@ -259,6 +259,11 @@ def stylesheet() -> str:
         color: {C['text']};
     }}
     QPushButton:hover {{ background: {C['hover']}; border-color: {C['border2_hover']}; }}
+    /* 状态栏里的「打开文件夹」按钮与进度条默认隐藏，但仍按 QPushButton 的
+       min-height:30px 参与布局，会把状态栏从 22px 撑到 37px（实测）。
+       这两个控件只给状态栏用，单独收紧，不影响页面里的按钮。 */
+    QStatusBar QPushButton {{ min-height: 0; max-height: 22px; padding: 0 8px; }}
+    QStatusBar QProgressBar {{ min-height: 0; max-height: 14px; }}
     QPushButton:pressed {{ background: {C['active']}; }}
     QPushButton:focus {{ border: 2px solid {C['focus_ring']}; padding: 0 13px; }}
     /* 主按钮焦点：环色换成 focus_ring（深色主题是浅黄、浅色主题是近黑），

@@ -107,9 +107,23 @@ def install_page(page: QWidget) -> None:
     btn = primary_button(page)
     page._gw_primary = btn
     if btn is not None:
+        def _go(_page=page, _fallback=btn):
+            """运行时再解析主按钮，不固定安装时那一颗。
+
+            转换页 / OCR 页的主按钮会随状态变：空列表时是「添加文件…」，
+            有文件后才是「开始转换 / 开始识别」。安装页面通常发生在空态，
+            若把 primary_button 的结果缓存下来并永久绑定 Ctrl+Return，
+            用户加完文件按快捷键会又弹出「添加文件」，而不是开始干活。
+            """
+            b = primary_button(_page)
+            if b is None:
+                b = _fallback
+            if b is not None and b.isEnabled():
+                b.click()
+
         sc_go = QShortcut(QKeySequence("Ctrl+Return"), page)
         sc_go.setContext(Qt.WidgetWithChildrenShortcut)
-        sc_go.activated.connect(lambda: btn.click() if btn.isEnabled() else None)
+        sc_go.activated.connect(_go)
 
     # Ctrl+O：添加文件（和文件列表的 Delete 一起构成纯键盘主流程）
     for w in page.findChildren(QPushButton):

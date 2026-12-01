@@ -165,3 +165,86 @@ def test_selftest_under_high_dpi(scale):
     assert r.returncode == 0, f"缩放 {scale} 下 selftest 失败：{r.stdout}\n{r.stderr}"
     assert "页签数 : 18" in r.stdout
     assert "结论   : OK" in r.stdout
+
+
+# ------------------------------------------------ F2：Ctrl+Return 跟当前主按钮
+@pytest.mark.parametrize("page_cls,runner_name,empty_hint,after_hint", [
+    ("ConvertPage", "run_convert", "添加文件夹", "开始转换"),
+    ("OcrPage", "run_ocr", "添加文件", "开始识别"),
+])
+def test_ctrl_return_follows_primary_after_state_change(page_cls, runner_name,
+                                                        empty_hint, after_hint):
+    """#23 F2：装页面时主按钮是「添加文件…」，加完文件后主按钮变成「开始 X」。
+
+    旧实现把安装时那颗按钮缓存进 page._gw_primary 并永久绑定 Ctrl+Return，
+    加完文件按快捷键只会再弹一次「添加文件…」。桩掉真正的任务函数，
+    只验证「快捷键打到了运行时的主按钮」。
+    """
+    _app()
+    from pathlib import Path
+    import importlib
+    from PySide6.QtGui import QShortcut
+
+    mod = importlib.import_module("pages.convert_page" if page_cls == "ConvertPage"
+                                  else "pages.ocr_page")
+    page = getattr(mod, page_cls)()
+    page.resize(1100, 700)
+    page.show()
+    a11y.install_page(page)
+
+    before = a11y.primary_button(page)
+    assert before is not None and empty_hint in before.text(), \
+        f"空态主按钮应含「{empty_hint}」，实际 {before.text() if before else None}"
+
+    calls = []
+    setattr(page, runner_name, lambda *a, **k: calls.append(1))
+
+    root = Path(__file__).resolve().parent.parent.parent          # 仓库根
+    fixtures = root / "gwtyper" / "tests" / "fixtures"
+    files = [f for f in fixtures.glob("*.docx")][:1]
+    assert files, "缺少测试夹具 docx"
+    page.files.extend([f for f in files if f not in page.files])
+    if hasattr(page, "_refresh"):
+        page._refresh()
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()
+
+    after = a11y.primary_button(page)
+    assert after is not None and after_hint in after.text(), \
+        f"加文件后主按钮应含「{after_hint}」，实际 {after.text() if after else None}"
+    assert after is not before, "主按钮应随状态变化"
+
+    go = [s for s in page.findChildren(QShortcut) if s.key().toString() == "Ctrl+Return"]
+    assert go, "未安装 Ctrl+Return"
+    go[0].activated.emit()
+    assert calls == [1], "Ctrl+Return 应触发「%s」而不是安装时的「%s」" % (after_hint, empty_hint)
+    page.close()
+
+
+# ------------------------------------------------ F1：状态栏不被隐藏按钮撑高
+def test_statusbar_not_inflated_by_hidden_button():
+    """#23 F1：状态栏里那个默认隐藏的「打开文件夹」按钮曾把 22px 撑到 37px。"""
+    _app()
+    from PySide6.QtWidgets import QMainWindow, QStatusBar, QLabel, QProgressBar
+    win = QMainWindow()
+    sb = QStatusBar(win)
+    win.setStatusBar(sb)
+    label = QLabel("就绪")
+    label.setObjectName("Muted")
+    sb.addWidget(label, 1)
+    pb = QProgressBar()
+    pb.setFixedWidth(160)
+    pb.setVisible(False)
+    sb.addPermanentWidget(pb)
+    btn = QPushButton("打开文件夹")
+    btn.setVisible(False)
+    sb.addPermanentWidget(btn)
+    win.setStyleSheet(theme.stylesheet())
+    win.resize(1360, 860)
+    win.show()
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()
+
+    h = sb.sizeHint().height()
+    assert h <= 26, f"状态栏被撑高：{h}px（要求 ≈22，上限 26）"
+    win.close()
