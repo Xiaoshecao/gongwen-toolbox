@@ -18,6 +18,8 @@ import sysconfig
 from pathlib import Path
 
 SCRIPT = "main.py"
+# spec 所在目录 → 仓库根；exe 版本资源与图标都从这里找
+_ICON_DIR = Path(SPECPATH).resolve().parent   # noqa: F821
 
 hidden = [
     "docx", "lxml", "lxml.etree", "yaml", "fitz", "pymupdf",
@@ -38,7 +40,9 @@ hidden = [
     "gwtyper.core.listdiff", "gwtyper.core.watermark", "gwtyper.core.mask",
     "gwtyper.core.merge_tables", "gwtyper.core.printcheck", "gwtyper.core.templates",
     "gwtyper.core.scanim", "gwtyper.core.villages",
-    "gwtyper.ui._tools_extra",
+    # 不再收 gwtyper.ui._tools_extra：它 import tkinter，而本 spec 的
+    # excludes 里明确排掉了 tkinter，收进来只会自相矛盾。
+    # 与批次 A 的 gongwen-qt/build_win_onefile.spec 口径一致。
 ]
 
 datas = [
@@ -56,7 +60,9 @@ for _pkg in ("fontTools", "openpyxl", "pptx", "rapidocr_onnxruntime",
         datas.append((str(_spec.submodule_search_locations[0]), _pkg))
         print(f"[build_linux.spec] 整目录收 {_pkg}")
     else:
-        print(f"[build_linux.spec] 警告：没装 {_pkg}")
+        raise SystemExit(
+            f"[build_linux.spec] 缺少打包依赖 {_pkg}：请先 pip install -r requirements-build.txt"
+        )
 
 # 显式收集 Qt 依赖的系统库（AppImage 里要在没有 Qt 的机器上也能跑）
 import glob
@@ -131,7 +137,14 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
-    icon="assets/icon.png" if _os.path.exists("assets/icon.png") else None,
+    # 原写法用相对 "assets/icon.png"，依赖 cwd 且仓库里没有这个文件，
+    # 结果图标永远是 None。改为 spec 相对路径并指向真实存在的图标。
+    icon=str(_ICON_DIR / "gwtyper" / "assets" / "icon.png")
+    if (_ICON_DIR / "gwtyper" / "assets" / "icon.png").exists() else None,
+    # 版本资源仅 Windows 生效（PyInstaller 在 Linux 上忽略 version=），
+    # 与 gwtyper/build_win.spec、gongwen-qt/build_win_onefile.spec 口径一致。
+    version=str(_ICON_DIR / "build" / "version_info.txt")
+    if (_ICON_DIR / "build" / "version_info.txt").exists() else None,
 )
 coll = COLLECT(
     exe,

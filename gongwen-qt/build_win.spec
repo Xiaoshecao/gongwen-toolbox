@@ -41,7 +41,9 @@ hidden = [
     "gwtyper.core.listdiff", "gwtyper.core.watermark", "gwtyper.core.mask",
     "gwtyper.core.merge_tables", "gwtyper.core.printcheck", "gwtyper.core.templates",
     "gwtyper.core.scanim", "gwtyper.core.villages",
-    "gwtyper.ui._tools_extra",
+    # 不再收 gwtyper.ui._tools_extra：它 import tkinter，而本 spec 的
+    # excludes 里明确排掉了 tkinter，收进来只会自相矛盾。
+    # 与批次 A 的 gongwen-qt/build_win_onefile.spec 口径一致。
 ]
 
 datas = [
@@ -60,7 +62,9 @@ for _pkg in ("fontTools", "openpyxl", "pptx", "rapidocr_onnxruntime",
         datas.append((str(_spec.submodule_search_locations[0]), _pkg))
         print(f"[build_win.spec] 整目录收 {_pkg}")
     else:
-        print(f"[build_win.spec] 警告：本机没装 {_pkg}")
+        raise SystemExit(
+            f"[build_win.spec] 缺少打包依赖 {_pkg}：请先 pip install -r requirements-build.txt"
+        )
 
 a = Analysis(
     [SCRIPT],
@@ -108,6 +112,9 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
     icon=ICON if os.path.exists(ICON) else None,
+    # exe 版本资源：由 scripts/gen_version_info.py 从 gongwen-qt/VERSION 生成
+    version=str(_ICON_DIR / "build" / "version_info.txt")
+    if (_ICON_DIR / "build" / "version_info.txt").exists() else None,
 )
 coll = COLLECT(
     exe,
