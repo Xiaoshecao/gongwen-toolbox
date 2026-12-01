@@ -50,7 +50,7 @@
 | P0-1 | 干净克隆跑测试，三份黄金样本被 `.gitignore` 的整类 `*.docx` 挡在仓库外，`conftest.py` 又去仓库根找，导致 15 失败 / 13 通过 | 三份样本脱敏后入库 `gwtyper/tests/fixtures/`；`conftest.py` 改为从固定 fixtures 目录取样本（支持 `GW_SAMPLES_DIR` 覆盖）；`.gitignore` 只保留对 fixtures 的放行例外 | A `fe34f16`；`gwtyper/tests/conftest.py`、`.gitignore` |
 | P0-2 | 无任何 CI，改动无人守 | 新增 `.github/workflows/ci.yml`，Windows + Ubuntu × Python 3.12 跑 pytest 与内核自测 | A `fe34f16`；`.github/workflows/ci.yml` |
 | P0-3 | 无依赖清单；打包 spec 缺依赖只 print 警告继续出残废 exe | 新增 `requirements.txt` / `requirements-dev.txt` / `requirements-build.txt`；各 PyInstaller spec 缺依赖改为 `raise SystemExit` | A `fe34f16`；`requirements*.txt`、`gongwen-qt/build_win_onefile.spec:63` |
-| P0-4 | 模板库生成的稿过不了自家体检（署名/日期用楷体、正文无首行缩进、无页码域） | 统一 `templates.py` 与 `rules/gb9704.yaml` 的字体/缩进/页码口径；`templates.build('notice')` 生成稿复检 0 问题 | B `eff4062`；`gwtyper/core/templates.py:14/210/214/215`、`gwtyper/rules/gb9704.yaml:82-95` |
+| P0-4 | 模板库生成的稿过不了自家体检（署名/日期用楷体、正文无首行缩进、无页码域） | 统一 `templates.py` 与 `rules/gb9704.yaml` 的字体/缩进/页码口径；`templates.build('notice')` 生成稿复检必改 0（建议 1：印章未标） | B `eff4062`；`gwtyper/core/templates.py:14/210/214/215`、`gwtyper/rules/gb9704.yaml:82-95` |
 | P0-5 | OCR「Word（版面照原样、不能改结构）」名不副实：分支判断先把 `docx_layout` 截走，版式分支不可达，最终只存纯文本 Word | 修分支判断，`docx_layout` 真正走版式导出；OCR 成品明确为 4 种 | C `3036944`；`gongwen-qt/pages/ocr_page.py:61/64/340`（MODES 见 `:24-29`） |
 | P0-6 | 发布断档/宣传失真：代码版本与 GitHub Release 不一致，README 宣传了没有发布物的版本 | README 版本对齐 `VERSION`，删除无发布物宣传，下载表不再写死体积；README 补 3 张真实截图 | D `d555bb0` + `d0a0612`；`README.md`、`gongwen-qt/VERSION` |
 | P0-7 | 缺「红头文件」闭环：无版头/发文字号/签发人/印章/版记 | 补红头要素检查与模板字段（版头、发文字号、签发人纳入校验；印章未标给建议级提示） | B `eff4062`；`gwtyper/core/doc_check.py:46-140`、`gwtyper/core/templates.py` |
@@ -105,7 +105,7 @@
 ### 4.1 已验证（历史基线，提交 `b8192e91`）
 
 - 回归门禁 31/31 通过：`reports/fix-verification.md` §4（B1–B17 基线 + F1–F14 修复门禁）。
-- 干净副本 `pytest`：40 passed；`gongwen-qt --selftest`：页签 18 / 模板 12 / 结论 OK，退出码 0。
+- 干净副本 `pytest`：E 批基线 40 passed，H 批后当前分支 51 passed；`gongwen-qt --selftest`：页签 18 / 模板 12 / 结论 OK，退出码 0。
 - 性能（`reports/perf-smoke.md`）：批量 check 60 条约 4.09s / 峰值 109.6MB；大 PDF 合并/加页码均 <1s；200+ 页 docx→PDF 287 页 14.72s、无丢字；3 轮 80 份内存无增长。
 - 可访问性（`reports/accessibility.md`）：5 组缩放 × 18 页无越界；对比度最低 4.78:1；Tab 200 次无卡死；18 页均可 Ctrl+Return。
 
@@ -118,8 +118,8 @@
 3. **external PDF 引擎未覆盖**：本机无 WPS / LibreOffice / COM，只验证了纯 Python 引擎；旧 `.doc` 等格式转换仍需外部引擎。
 4. **发布链路未执行**：代码签名、Windows 安装器、CI 在 GitHub 实跑、Release/tag/镜像上传均未做（本机无证书与发布权限），发布前须补齐。
 5. **GUI 与打包未纳入自动化**：仅 offscreen 自检与 18 页截图基线，未做可见界面人工逐项点按、未跑真实 PyInstaller 构建。
-6. **12 种模板 11/12**：会议纪要（minutes）用通用字段生成时仍报 1 项必改（编号行被判一级标题），建议后续补专用字段样本。
-7. **1 处静默 `except Exception: pass` 残留**：P1-2 只要求核心路径改日志，未逐处清零。
+6. **模板体检口径（12 种）**：minutes 必改 0、问题 0（唯一全干净）；其余 10 种在正文含「一、」等条目标题时各报 1 项必改（第 N 段一级标题字体 仿宋_GB2312 → 黑体，属标题识别与模板字体口径不一致）；certify 必改 0、建议 2（2026-12-01 实测）。
+7. **静默 `except Exception: pass` 仍余 77 处**（`gwtyper/core` 24 处；`gwtyper/app.py` 20 处归 F 批、`gongwen-qt` 归 C 批）：P1-2 只治理了核心 Top 路径，未逐处清零。
 8. **大批量汇总少 1 条计数**：批量 check 汇总的计数与单文件体检存在 1 条差异（`perf-smoke.md` D3），未修。
 9. **结构类问题**：`gwtyper/app.py` 2447 行、85 方法、11 组重复、`converter/` 死代码，属 P2，未修。
 10. **UX 终检报告**：`reports/ux-final-check.md` 尚在产出中，最终界面一致性结论以其为准；本文未引用其未定稿数字。
