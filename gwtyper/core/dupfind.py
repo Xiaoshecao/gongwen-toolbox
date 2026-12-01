@@ -8,7 +8,10 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from pathlib import Path
+
+_log = logging.getLogger("gwtyper.core.dupfind")
 
 TEXT_LIKE = {".docx", ".pdf", ".txt", ".md", ".csv"}
 
@@ -75,8 +78,8 @@ def find(paths, progress=None) -> list[dict]:
         if progress:
             try:
                 progress(i, total)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
 
     groups: list[dict] = []
     seen_sets: list[set[str]] = []

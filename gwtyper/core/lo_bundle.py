@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import shlex
 import shutil
 import subprocess
@@ -28,6 +29,8 @@ import tempfile
 from pathlib import Path
 
 from . import sysenv
+
+_log = logging.getLogger("gwtyper.core.lo_bundle")
 
 _BUNDLE_SUBDIR = "lib/libreoffice"
 _MOUNT_POINT = Path("/usr/lib/libreoffice")
@@ -259,8 +262,8 @@ def _log(msg: str) -> None:
         d.mkdir(parents=True, exist_ok=True)
         with open(d / "lo-bundle.log", "a", encoding="utf-8") as f:
             f.write(msg + "\n")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     if os.environ.get("GWTYPER_DEBUG"):
         print(f"[lo_bundle] {msg}", file=sys.stderr)
 

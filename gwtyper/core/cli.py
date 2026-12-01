@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ from . import classify, rules as rulesmod
 from .check import check, check_features, summary
 from .model import ROLE_CN, Role
 from .parse_docx import parse
+
+_log = logging.getLogger("gwtyper.core.cli")
 
 ROLE_ORDER = ["title", "subtitle", "h1", "h2", "h3", "lead", "body",
               "table_caption", "note", "attach", "signature", "date", "page", "other"]
@@ -255,8 +258,8 @@ def cmd_doctor(args) -> int:
         from . import sysenv
 
         print(f"资源目录       : {sysenv.resource_dir()}")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
 
     print(f"\n首选引擎       : {office.engine_name()!r}")
     print(f"说明           : {office.engine_hint()}")

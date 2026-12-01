@@ -2,7 +2,10 @@
 """数据汇总：把各村报上来的同格式 Excel 合成一张总表。"""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+_log = logging.getLogger("gwtyper.core.merge_tables")
 
 
 def _rows(path) -> list[list]:
@@ -90,8 +93,8 @@ def summarize(files, out, source_col: str = "来源文件", progress=None, chart
         if progress:
             try:
                 progress(i, total)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
 
     if not data:
         detail = "\n".join(f"· {n}：{why}" for n, why in skipped[:8]) or "· 没有任何文件"

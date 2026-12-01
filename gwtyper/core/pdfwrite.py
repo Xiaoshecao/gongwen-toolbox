@@ -31,6 +31,8 @@ from pathlib import Path
 
 from . import fontfind, pdfmod
 
+_log = logging.getLogger("gwtyper.core.pdfwrite")
+
 
 class PureError(RuntimeError):
     """纯 Python 排版失败，消息直接给用户看。"""
@@ -173,8 +175,8 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
                 "left_cm": sec.left_margin.cm,
                 "right_cm": sec.right_margin.cm,
             }
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     if page:
         margins.update({k: v for k, v in page.items() if v})
 
@@ -284,8 +286,8 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
             try:
                 if pf.first_line_indent:
                     indent = pf.first_line_indent.pt
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
 
             align = _ALIGN.get(str(para.alignment), 0)
             if para.alignment == WD_ALIGN_PARAGRAPH.CENTER:
@@ -299,8 +301,8 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
             try:
                 if pf.space_before:
                     state["y"] += pf.space_before.pt
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
 
             sub = pool.subset_of(font_name, whole)
             if sub is None:
@@ -316,8 +318,8 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
             try:
                 if pf.space_after:
                     state["y"] += pf.space_after.pt
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
 
         # ---- 表格 ----
         if doc.tables:
@@ -330,7 +332,7 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
         expected += sum(len(c.text.strip()) for t in doc.tables
                         for r in t.rows for c in r.cells)
         drawn = state.get("drawn", 0)
-        logging.getLogger("gwtyper.pdfwrite").info(
+        logging.getLogger("gwtyper.core.pdfwrite").info(
             "PDF 写入 %d 字 / 原文 %d 字", drawn, expected)
         if expected and drawn < expected * 0.8:
             raise PureError(
@@ -461,8 +463,8 @@ def _draw_table(state, need, table, pool, whole, left, print_w, bottom):
         try:
             page.draw_line((left, y0), (left + print_w, y0),
                            color=(0.55, 0.55, 0.55), width=0.5)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
         for i in range(min(ncol, len(row.cells))):
             txt = row.cells[i].text.strip().replace("\n", " ")
             if len(txt) > 22:
@@ -488,8 +490,8 @@ def _draw_table(state, need, table, pool, whole, left, print_w, bottom):
     try:
         page.draw_line((left, state["y"]), (left + print_w, state["y"]),
                        color=(0.55, 0.55, 0.55), width=0.5)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     state["y"] += 10
 
 
@@ -592,8 +594,8 @@ def xlsx_to_pdf(src: str | Path, dst: str | Path,
                 try:
                     sheet["page"].draw_line((left, y), (right, y),
                                             color=(0.75, 0.75, 0.75), width=0.4)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    _log.debug("已忽略异常：%s", exc)
                 y += row_h
 
             for i, r in enumerate(rows):
@@ -606,8 +608,8 @@ def xlsx_to_pdf(src: str | Path, dst: str | Path,
         out.close()
         try:
             wb.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
         import shutil
 
         shutil.rmtree(tmpdir, ignore_errors=True)

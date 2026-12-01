@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import shutil
+import logging
 from pathlib import Path
 
 from . import villages
+
+_log = logging.getLogger("gwtyper.core.archive")
 
 
 def archive(files, names: list[str], out_dir, move: bool = False,
@@ -47,6 +50,6 @@ def archive(files, names: list[str], out_dir, move: bool = False,
         if progress:
             try:
                 progress(i, total)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
     return {"done": done, "unknown": unknown, "out": str(out)}

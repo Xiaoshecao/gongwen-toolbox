@@ -5,8 +5,11 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
+
+_log = logging.getLogger("gwtyper.core.wordjump")
 
 
 class JumpError(RuntimeError):
@@ -39,12 +42,12 @@ def jump(src: str, para_index: int) -> None:
             src, ReadOnly=True, AddToRecentFiles=False)
         try:
             app.Visible = True
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
         try:
             app.Activate()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
         n = max(1, int(para_index) + 1)
         total = doc.Paragraphs.Count
         if n > total:
@@ -53,8 +56,8 @@ def jump(src: str, para_index: int) -> None:
         rng.Select()
         try:
             app.ActiveWindow.ScrollIntoView(rng, True)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     except JumpError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -62,8 +65,8 @@ def jump(src: str, para_index: int) -> None:
     finally:
         try:
             pythoncom.CoUninitialize()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
 
 
 def _get_app(win32):
@@ -89,8 +92,8 @@ def _find_open(app, src: str):
                     return d
             except Exception:  # noqa: BLE001
                 continue
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     return None
 
 

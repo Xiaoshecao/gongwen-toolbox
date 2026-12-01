@@ -12,8 +12,11 @@
 from __future__ import annotations
 
 import os
+import logging
 import sys
 from pathlib import Path
+
+_log = logging.getLogger("gwtyper.core.fontfind")
 
 # 公文字体名 → 常见的实际文件名（按优先级）。
 # 前几个是 Windows 自带，后面是 Linux 上装 Noto/文泉驿时的替代。
@@ -62,8 +65,8 @@ def _font_dirs() -> list[Path]:
             p = (res / rel).resolve()
             if p.is_dir():
                 out.append(p)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        _log.debug("已忽略异常：%s", exc)
     return [d for d in out if d.is_dir()]
 
 
@@ -129,8 +132,8 @@ def resolve(name: str) -> Path | None:
                         f = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / vdata
                         if f.exists():
                             return f
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     return None
 
 

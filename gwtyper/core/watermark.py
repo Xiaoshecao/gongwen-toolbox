@@ -2,7 +2,10 @@
 """给 PDF 批量加斜向水印（内部资料、注意保存、禁止外传这类）。"""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+_log = logging.getLogger("gwtyper.core.watermark")
 
 
 def _fitz():
@@ -56,6 +59,6 @@ def apply_many(paths, out_dir, text: str, opacity: float = 0.12,
         if progress:
             try:
                 progress(i, total)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
     return res

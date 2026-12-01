@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import sys
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,8 @@ if TYPE_CHECKING:                      # 只为类型标注，运行时不导入
     import tkinter as tk
 
 from . import sysenv
+
+_log = logging.getLogger("gwtyper.core.appicon")
 
 
 def icon_paths() -> list[Path]:
@@ -63,8 +66,8 @@ def apply_to(root: "tk.Misc", title: str = "") -> bool:
             try:
                 root.iconbitmap(default=str(ico))
                 ok = True
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log.debug("已忽略异常：%s", exc)
         if ok:
             return True
 
@@ -76,12 +79,12 @@ def apply_to(root: "tk.Misc", title: str = "") -> bool:
             # 必须留引用，否则 PhotoImage 被回收、图标变空白
             setattr(root, "_icon_photo", img)
             ok = True
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     if ico and not sys.platform.startswith("win"):
         try:
             root.iconbitmap(default=str(ico))
             ok = True
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("已忽略异常：%s", exc)
     return ok
