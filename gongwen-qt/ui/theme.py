@@ -21,7 +21,7 @@ _ARROW_UP = (Path(__file__).resolve().parent.parent / 'assets' / 'chevron_up.png
 
 # ---------------------------------------------------------------- 颜色令牌
 # 括号里是对比度（WCAG 2.1，相对白底/标注底色），旧值是改前实测。
-C = {
+LIGHT = {
     "canvas": "#EDEFF3",
     "surface": "#FFFFFF",
     "sunken": "#F6F7F9",
@@ -34,7 +34,7 @@ C = {
     "border2_hover": "#AEB8C7",    # NEW 控件悬停描边：2.00:1
     "text": "#1B2230",             # 15.93:1
     "text2": "#5A6675",            # 5.85:1
-    "text3": "#667180",            # CHG 提示/说明文字：3.07 → 4.95:1（AA）
+    "text3": "#5F6A78",            # CHG 提示/说明文字：3.07 → 5.50:1（白底）/ 4.78:1（画布）均过 AA
     "primary": "#2563EB",          # 5.17:1
     "primary_hover": "#1D4ED8",    # 6.70:1
     "primary_press": "#163FA8",    # CHG 按下更深：9.09:1
@@ -53,7 +53,107 @@ C = {
     "err_soft": "#FDECEC",
     "seal": "#C82D2D",             # NEW 品牌印章红（取自 icon，5.43:1），≤5% 面积点缀
     "seal_soft": "#FBECEC",        # NEW 印章红浅底
+    "on_primary": "#FFFFFF",       # 主按钮上的文字（深色主题下改为深字）
+    "gridline": "#EEF1F5",         # 表格网格线
+    # #14 键盘焦点环：必须同时和白底(17.74)、主色按钮(3.43)、画布(15.41)拉开差距，
+    # 否则「焦点在主按钮上」看不见（原来的主色描边和主按钮同色，对比 1.00）。
+    "focus_ring": "#111827",
 }
+
+# 暗色主题：#14 可访问性。正文/次要/提示文字对 surface 的对比度均 ≥4.5:1（tests/test_a11y.py 实测）。
+# 原则：不反转成纯黑（#000 上白字太刺眼），用带蓝味的深灰；主色提亮，避免深底上发闷。
+DARK = {
+    "canvas": "#12161D",
+    "surface": "#1B2029",
+    "sunken": "#232A34",
+    "inset": "#2B333F",
+    "hover": "#262E39",
+    "active": "#303A48",
+    "row_even": "#20262F",
+    "border": "#2E3743",
+    "border2": "#46515F",
+    "border2_hover": "#5B6878",
+    "text": "#E8EDF5",             # 13.9:1（surface）
+    "text2": "#B7C1CF",            # 8.3:1
+    "text3": "#96A2B2",            # 5.5:1（AA）
+    "primary": "#6E9BFF",          # 5.5:1（surface）
+    "primary_hover": "#82AAFF",
+    "primary_press": "#A6C2FF",
+    "primary_soft": "#22314F",
+    "nav_active_fg": "#A6C2FF",    # primary_soft 上 6.0:1
+    "sel_bg": "#2A3C5E",
+    "sel_fg": "#E8EDF5",
+    "ok": "#34D399",
+    "ok_tx": "#6EE7B7",            # ok_soft 上 6.6:1
+    "ok_soft": "#14352A",
+    "warn": "#FBBF24",
+    "warn_tx": "#FCD34D",
+    "warn_soft": "#3A2C12",
+    "err": "#F87171",
+    "err_tx": "#FCA5A5",
+    "err_soft": "#3B1D1D",
+    "seal": "#F08A8A",
+    "seal_soft": "#3A1E1E",
+    "on_primary": "#0B1220",       # 亮蓝底上用深字：8.1:1
+    "gridline": "#2C3440",
+    "focus_ring": "#FDE68A",       # 深底 13.12:1、对主色按钮 2.16:1（环形描边仍清晰）
+}
+
+C = dict(LIGHT)                 # 当前生效调色板（原地改写，保持其他模块 `from .theme import C` 的引用有效）
+THEME = "light"                 # light / dark
+
+
+def _srgb_to_lin(v: float) -> float:
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def luminance(hex_color: str) -> float:
+    """WCAG 2.1 相对亮度。"""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    return 0.2126 * _srgb_to_lin(r) + 0.7152 * _srgb_to_lin(g) + 0.0722 * _srgb_to_lin(b)
+
+
+def contrast(fg: str, bg: str) -> float:
+    """WCAG 对比度（1~21）。"""
+    a, b = luminance(fg), luminance(bg)
+    hi, lo = max(a, b), min(a, b)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def palette_contrast_report(palette: dict | None = None, bg_key: str = "surface") -> dict:
+    """返回关键文字色对指定底色的对比度，供单测/审计报告引用。"""
+    p = palette or C
+    bg = p[bg_key]
+    return {k: round(contrast(p[k], bg), 2) for k in ("text", "text2", "text3")}
+
+
+def set_theme(name: str) -> str:
+    """切换调色板：light / dark。返回实际生效值（未知值退回 light）。
+
+    #14：暗色主题。所有页面只用 C 里的令牌，不写死颜色，所以换调色板即可整体生效；
+    调用方随后重新 setStyleSheet(stylesheet())。
+    """
+    global THEME
+    THEME = "dark" if str(name).lower() == "dark" else "light"
+    C.clear()
+    C.update(DARK if THEME == "dark" else LIGHT)
+    return THEME
+
+
+def resolve_theme(pref: str) -> str:
+    """把 prefs 里的 theme（light/dark/system）解析成 light|dark。"""
+    pref = (pref or "system").lower()
+    if pref in ("light", "dark"):
+        return pref
+    # 跟随系统：Qt 6.5+ 的 QStyleHints.colorScheme()
+    try:
+        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import Qt
+        hints = QApplication.instance().styleHints()
+        return "dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light"
+    except Exception:  # noqa: BLE001  老版本没有 colorScheme，按浅色
+        return "light"
 
 # ---------------------------------------------------------------- 尺度令牌
 S = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 20, "xxl": 24, "xxxl": 32}  # 4/8 栅格
@@ -160,11 +260,14 @@ def stylesheet() -> str:
     }}
     QPushButton:hover {{ background: {C['hover']}; border-color: {C['border2_hover']}; }}
     QPushButton:pressed {{ background: {C['active']}; }}
-    QPushButton:focus {{ border-color: {C['primary']}; }}
+    QPushButton:focus {{ border: 2px solid {C['focus_ring']}; padding: 0 13px; }}
+    /* 主按钮焦点：环色换成 focus_ring（深色主题是浅黄、浅色主题是近黑），
+       键盘用户一眼能看出“焦点在这一颗”，不再和主色融为一体 */
+    QPushButton#Primary:focus {{ border: 2px solid {C['focus_ring']}; }}
     QPushButton:disabled {{ color: {C['text3']}; background: {C['sunken']};
                             border-color: {C['border']}; }}
     QPushButton#Primary {{
-        background: {C['primary']}; color: #FFFFFF; border: 1px solid {C['primary']};
+        background: {C['primary']}; color: {C['on_primary']}; border: 1px solid {C['primary']};
         font-weight: 600; min-width: 96px; min-height: 30px;
     }}
     QPushButton#Primary:hover {{ background: {C['primary_hover']};
@@ -188,7 +291,7 @@ def stylesheet() -> str:
     QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover,
     QPlainTextEdit:hover, QTextEdit:hover {{ border-color: {C['border2_hover']}; }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
-    QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {C['primary']}; }}
+    QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {C['focus_ring']}; }}
     QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
         background: {C['sunken']}; color: {C['text3']}; border-color: {C['border']};
     }}
@@ -241,7 +344,7 @@ def stylesheet() -> str:
     /* ============ 6. 表格（Card 内去外框，消双描边） ============ */
     QTableView, QTableWidget {{
         background: {C['surface']}; alternate-background-color: {C['row_even']};
-        gridline-color: #EEF1F5; border: 1px solid {C['border']};
+        gridline-color: {C['gridline']}; border: 1px solid {C['border']};
         border-radius: {R['sm']}px;
         selection-background-color: {C['sel_bg']}; selection-color: {C['sel_fg']};
     }}
@@ -265,6 +368,10 @@ def stylesheet() -> str:
     }}
     QListWidget::item {{ padding: 6px 8px; }}
     QListWidget::item:hover {{ background: {C['hover']}; }}
+    /* #14 键盘可达：列表/表格获得焦点时给整块 2px 主色描边，和输入框一致 */
+    QListWidget:focus, QListView:focus, QTableView:focus, QTableWidget:focus {{
+        border: 2px solid {C['focus_ring']};
+    }}
 
     /* ============ 7. 状态芯片（新页可选用；现有页不受影响） ============ */
     QLabel#BadgeOk {{ background: {C['ok_soft']}; color: {C['ok_tx']};

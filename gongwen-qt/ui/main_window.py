@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainW
                                QMessageBox, QProgressBar, QPushButton, QStackedWidget,
                                QStatusBar, QVBoxLayout, QWidget)
 
+from . import a11y
 from .about import AboutDialog
 from .sidebar import Sidebar
 
@@ -208,7 +209,11 @@ class MainWindow(QMainWindow):
         super().__init__()
         from .about import _app_version
         self.setWindowTitle(f"公文工具箱 {_app_version()}（Qt 版）")
-        self.resize(1360, 860)
+        # #14 高 DPI：150%/200% 时屏幕逻辑尺寸会缩小，窗口按可用区域的 90% 收，
+        # 否则 1360 宽的窗口放到 200% 缩放的 1920 屏上右边会被切掉。
+        geo = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1360, int(geo.width() * 0.9)), min(860, int(geo.height() * 0.88)))
+        self.setMinimumSize(760, 520)
 
         central = QWidget()
         root = QVBoxLayout(central)
@@ -235,7 +240,10 @@ class MainWindow(QMainWindow):
 
         # 循环创建页面，顺序与 PAGES 一致 → 侧栏索引即堆栈索引
         for spec in PAGES:
-            self.stack.addWidget(_safe(spec.factory, spec.title))
+            page = _safe(spec.factory, spec.title)
+            self.stack.addWidget(page)
+            a11y.install_page(page)          # #14：每页 Tab 链 + Ctrl+Return/Ctrl+O
+        a11y.install_nav(self.sidebar)
 
         row.addWidget(self.sidebar)
         holder = QWidget()
@@ -343,6 +351,18 @@ class MainWindow(QMainWindow):
         m_file.addAction(q)
 
         m_view = mb.addMenu("显示(&V)")
+        # #14 主题：浅色/深色/跟随系统
+        ts = m_view.addMenu("主题")
+        self._theme_group = QActionGroup(self)
+        self._theme_group.setExclusive(True)
+        cur_pref = (QApplication.instance().property("gw_theme_pref") or "system")
+        for label, pref in (("跟随系统", "system"), ("浅色", "light"), ("深色", "dark")):
+            act = QAction(label, self, checkable=True)
+            act.setChecked(cur_pref == pref)
+            act.triggered.connect(lambda _=False, pp=pref: self.set_color_scheme(pp))
+            self._theme_group.addAction(act)
+            ts.addAction(act)
+        m_view.addSeparator()
         fs = m_view.addMenu("字号")
         self._font_group = QActionGroup(self)
         self._font_group.setExclusive(True)
@@ -407,6 +427,25 @@ class MainWindow(QMainWindow):
             from gwtyper.core import sysenv
             prefs = sysenv.load_prefs() or {}
             prefs["font_scale"] = _theme.SCALE
+            sysenv.save_prefs(prefs)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def set_color_scheme(self, pref: str) -> None:
+        """#14 主题：system/light/dark；跟随系统时由 main.py 监听系统切换。"""
+        from . import theme as _theme
+        pref = (pref or "system").lower()
+        name = _theme.resolve_theme(pref)
+        _theme.set_theme(name)
+        app = QApplication.instance()
+        app.setProperty("gw_theme_pref", pref)
+        app.setStyleSheet(_theme.stylesheet())
+        for act in self._theme_group.actions():
+            act.setChecked(act.text() == {"system": "跟随系统", "light": "浅色", "dark": "深色"}[pref])
+        try:
+            from gwtyper.core import sysenv
+            prefs = sysenv.load_prefs() or {}
+            prefs["theme"] = pref
             sysenv.save_prefs(prefs)
         except Exception:  # noqa: BLE001
             pass

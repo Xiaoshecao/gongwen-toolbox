@@ -62,16 +62,47 @@ def _install_error_hook() -> None:
 
 
 def _init_high_dpi() -> None:
-    """高 DPI：允许 125%/150% 等非整数缩放（PassThrough），
-    否则 Windows 会把缩放取整，同一套 px 令牌在不同机型上忽大忽小。
-    必须在 QApplication 创建之前调用。"""
+    """高 DPI（#14）：150%/200% 下布局不裁切、不重叠。
+
+    · PassThrough：允许 125%/150% 等非整数缩放，否则 Windows 取整，px 令牌忽大忽小；
+    · 打开 Qt6 的 HighDpiScaling（默认已开，显式置 1 兼容被环境变量关掉的情况）；
+    · 像素图高 DPI 缩放在 Qt6 里已是默认行为（AA_UseHighDpiPixmaps 已废弃），不再显式设置，
+      否则每次启动都会打一条 DeprecationWarning。
+    必须在 QApplication 创建之前调用。
+    """
+    os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     try:
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QGuiApplication
         QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
             Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
         )
-    except Exception:  # noqa: BLE001  老版本 PySide6 没有这个枚举，忽略即可
+    except Exception:  # noqa: BLE001  老版本 PySide6 没有这些枚举，忽略即可
+        pass
+
+
+def _apply_theme_pref(app) -> None:
+    """按 prefs.theme（light/dark/system）套用调色板；system 跟随系统深浅色。"""
+    pref = "system"
+    try:
+        from gwtyper.core import sysenv
+        pref = (sysenv.load_prefs() or {}).get("theme", "system")
+    except Exception:  # noqa: BLE001
+        pass
+    name = theme.resolve_theme(pref)
+    theme.set_theme(name)
+    app.setStyleSheet(theme.stylesheet())
+    app.setProperty("gw_theme_pref", (pref or "system").lower())
+    # 跟随系统时，系统深浅色一切换就重刷样式（Qt 6.5+ 才有 colorSchemeChanged）
+    try:
+        hints = app.styleHints()
+        if hasattr(hints, "colorSchemeChanged"):
+            def _on_scheme(*_a):
+                if (app.property("gw_theme_pref") or "system") == "system":
+                    theme.set_theme(theme.resolve_theme("system"))
+                    app.setStyleSheet(theme.stylesheet())
+            hints.colorSchemeChanged.connect(_on_scheme)
+    except Exception:  # noqa: BLE001
         pass
 
 
@@ -182,7 +213,7 @@ def main() -> int:
         theme.apply_scale((sysenv.load_prefs() or {}).get("font_scale", 1.0))
     except Exception:                           # noqa: BLE001
         theme.apply_scale(1.0)
-    app.setStyleSheet(theme.stylesheet())
+    _apply_theme_pref(app)
     theme.install_combo_fix()
 
     # Windows 任务栏要单独声明 AppUserModelID，否则任务栏显示的是 python 的图标、

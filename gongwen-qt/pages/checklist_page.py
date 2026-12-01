@@ -20,7 +20,9 @@ from gwtyper.core import sysenv
 from gwtyper.core import villages as V
 from gwtyper.core import notice as _notice
 from gwtyper.core import archive as _archive
-from ui import feedback
+from PySide6.QtGui import QColor
+
+from ui import feedback, theme
 from ui.strings import confirm, friendly, term
 
 COL_NAME, COL_STATE, COL_WHY = 0, 1, 2
@@ -170,7 +172,8 @@ class ChecklistPage(QWidget):
             self.table.setItem(r, COL_NAME, it)
             s = QTableWidgetItem("已交" if ok else "未交")
             s.setFlags(s.flags() & ~Qt.ItemIsEditable)
-            s.setForeground(Qt.darkGreen if ok else Qt.darkRed)
+            # 颜色走主题令牌：浅色下是深绿/深红，深色下自动换成亮色，否则暗底上看不清
+            s.setForeground(QColor(theme.C["ok_tx"] if ok else theme.C["err_tx"]))
             self.table.setItem(r, COL_STATE, s)
             w = QTableWidgetItem(st.get("why", "") if ok else "")
             w.setFlags(w.flags() & ~Qt.ItemIsEditable)
