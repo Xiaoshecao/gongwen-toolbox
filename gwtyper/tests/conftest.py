@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -30,18 +31,23 @@ from gwtyper.core.parse_docx import parse    # noqa: E402
 # 三份黄金样本：(文件名, 规则集名, 排版前必改数)
 # 第 1、2 份本身合规 → 0；第 3 份是「有毛病的原件」，已知必改 4 处，排完版才是 0。
 SAMPLES = [
-    ("发城镇重阳节前夕走访慰问老年人.docx", "news", 0),
-    ("述职述廉报告-谭钊（最终版）.docx", "report", 0),
-    ("发城镇新时代文明实践项目培育工作机制（试行）.docx", "gb9704", 4),
+    ("××镇重阳节前夕走访慰问老年人.docx", "news", 0),
+    ("述职述廉报告-张×（最终版）.docx", "report", 0),
+    ("××镇新时代文明实践项目培育工作机制（试行）.docx", "gb9704", 4),
 ]
 
 # 参数化时给每个样本一个短 id，pytest 输出更好认
 SAMPLE_IDS = ["news", "report", "gb9704-broken"]
 
 
+# 样本目录：环境变量 GW_SAMPLES_DIR 优先，否则用随仓库分发的 fixtures/
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
 def sample_path(name: str) -> Path:
-    """按文件名取工作目录下的黄金样本绝对路径。"""
-    return ROOT / name
+    """按文件名取黄金样本路径（默认 fixtures/，可用 GW_SAMPLES_DIR 覆盖）。"""
+    base = Path(os.environ.get("GW_SAMPLES_DIR") or FIXTURES)
+    return base / name
 
 
 def parse_and_classify(path: str | Path, threshold: float = 0.45):

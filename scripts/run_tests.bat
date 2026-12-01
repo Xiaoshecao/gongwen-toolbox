@@ -1,41 +1,41 @@
 @echo off
-REM ============================================================
-REM ¹«ÎÄ¹¤¾ßÏä ¡¤ »Ø¹é²âÊÔÒ»¼üÅÜ£¨Windows£©
-REM ÒÀ´ÎÖ´ĞĞ£ºpytest È«Ì×ÓÃÀı -> ¾ÉÈë¿Ú test_core Ã°ÑÌ
-REM Á½¸ö²½Öè±ØĞëÓÃÍ¬Ò»¸ö Python ½âÊÍÆ÷¡£
-REM ¿ÉÓÃ»·¾³±äÁ¿ PYTHON ¸²¸Ç½âÊÍÆ÷Â·¾¶¡£
-REM ============================================================
+chcp 65001 >nul
 setlocal
 cd /d "%~dp0.."
 
-REM ---- Ñ¡ Python£ºPYTHON »·¾³±äÁ¿ > ±¾»úÄÚÖÃÔËĞĞÊ± > PATH ÀïµÄ python ----
-if not "%PYTHON%"=="" goto havepy
-set "PYTHON=C:\Users\ASUS\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
-if exist "%PYTHON%" goto havepy
-set "PYTHON=python"
-:havepy
+set "PY=%PYTHON%"
+if not defined PY (
+  where python3 >nul 2>nul && set "PY=python3"
+)
+if not defined PY (
+  where python >nul 2>nul && set "PY=python"
+)
+if not defined PY (
+  echo [FAIL] æ²¡æ‰¾åˆ° python3/pythonã€‚è¯·å…ˆå®‰è£… Python 3.10+ï¼Œæˆ–ç”¨ set PYTHON=^<è·¯å¾„^> æŒ‡å®šã€‚
+  exit /b 1
+)
 
-REM ¿ØÖÆÌ¨°´ UTF-8 Êä³ö£¬±ÜÃâ test_core ´òÓ¡¶Ô¹´·ûºÅÊ± GBK ±àÂë±¨´í
 set PYTHONIOENCODING=utf-8
+set PYTHONUTF8=1
 
-echo [Ê¹ÓÃµÄÊÇ] %PYTHON%
+echo [ä½¿ç”¨çš„æ˜¯] %PY%
 echo.
-echo ==== 1/2  pytest È«Ì×ÓÃÀı ====
-"%PYTHON%" -m pytest
+echo ==== 1/2  pytest å…¨å¥—ç”¨ä¾‹ ====
+"%PY%" -m pytest
 set RC1=%ERRORLEVEL%
 echo.
-echo ==== 2/2  test_core ¾ÉÈë¿ÚÃ°ÑÌ ====
-"%PYTHON%" -m gwtyper.tests.test_core
+echo ==== 2/2  test_core æ—§å…¥å£å†’çƒŸ ====
+"%PY%" -m gwtyper.tests.test_core
 set RC2=%ERRORLEVEL%
 echo.
 
 if not "%RC1%"=="0" (
-  echo [FAIL] pytest Î´È«²¿Í¨¹ı£¨·µ»ØÂë %RC1%£©
+  echo [FAIL] pytest æœªå…¨éƒ¨é€šè¿‡ï¼ˆè¿”å›ç  %RC1%ï¼‰
   exit /b %RC1%
 )
 if not "%RC2%"=="0" (
-  echo [FAIL] test_core Î´È«²¿Í¨¹ı£¨·µ»ØÂë %RC2%£©
+  echo [FAIL] test_core æœªå…¨éƒ¨é€šè¿‡ï¼ˆè¿”å›ç  %RC2%ï¼‰
   exit /b %RC2%
 )
-echo [OK] È«²¿²âÊÔÍ¨¹ı
+echo [OK] å…¨éƒ¨æµ‹è¯•é€šè¿‡
 exit /b 0

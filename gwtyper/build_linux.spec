@@ -42,7 +42,7 @@ for _pkg in ("fontTools", "openpyxl", "pptx", "rapidocr_onnxruntime",
         datas.append((str(_spec.submodule_search_locations[0]), _pkg))
         print(f"[build_linux.spec] 整目录收 {_pkg} ← {_spec.submodule_search_locations[0]}")
     else:
-        print(f"[build_linux.spec] 警告：本机没装 {_pkg}，纯 Python PDF 会缺功能")
+        raise SystemExit(f"[build_linux.spec] 缺少打包依赖 {_pkg}：请先 pip install -r requirements-build.txt")
 
 # ---- 显式收集第三方 .so ------------------------------------------------
 # 为什么不交给 PyInstaller 自动做：它靠 ldd 解析依赖，而在 qemu+proot 里跑

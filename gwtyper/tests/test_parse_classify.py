@@ -29,21 +29,21 @@ from gwtyper.core.model import Role  # noqa: E402
 # 每份样本的稳定特征期望值。数值来自重构后内核实测（见回归基线）。
 # 关键点：这些是文档自身固有属性，与运行环境、时间无关，适合做回归断言。
 EXPECT = {
-    "发城镇重阳节前夕走访慰问老年人.docx": {
+    "××镇重阳节前夕走访慰问老年人.docx": {
         "n_paras": 14,
         "page": dict(width_cm=21.0, height_cm=29.7,
                      top_cm=3.7, bottom_cm=3.5, left_cm=2.8, right_cm=2.6),
         "title_keyword": "重阳",
         "h1_count": 3,
     },
-    "述职述廉报告-谭钊（最终版）.docx": {
+    "述职述廉报告-张×（最终版）.docx": {
         "n_paras": 36,
         "page": dict(width_cm=21.0, height_cm=29.7,
                      top_cm=3.0, bottom_cm=2.8, left_cm=2.8, right_cm=2.8),
         "title_keyword": "述职述廉报告",
         "h1_count": 5,
     },
-    "发城镇新时代文明实践项目培育工作机制（试行）.docx": {
+    "××镇新时代文明实践项目培育工作机制（试行）.docx": {
         "n_paras": 68,
         "page": dict(width_cm=21.0, height_cm=29.7,
                      top_cm=3.7, bottom_cm=3.5, left_cm=2.8, right_cm=2.6),

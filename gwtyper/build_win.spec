@@ -69,7 +69,7 @@ for _pkg in ("fontTools", "openpyxl", "pptx", "rapidocr_onnxruntime"):
         datas.append((str(_spec.submodule_search_locations[0]), _pkg))
         print(f"[build_win.spec] 整目录收 {_pkg}")
     else:
-        print(f"[build_win.spec] 警告：本机没装 {_pkg}")
+        raise SystemExit(f"[build_win.spec] 缺少打包依赖 {_pkg}：请先 pip install -r requirements-build.txt")
 if _ASSETS.is_dir():
     datas.append((str(_ASSETS), "assets"))
 
@@ -121,5 +121,6 @@ exe = EXE(  # noqa: F821
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    version=str(ROOT / "build" / "version_info.txt") if (ROOT / "build" / "version_info.txt").exists() else None,
     icon=str(ICON) if ICON.exists() else None,
 )

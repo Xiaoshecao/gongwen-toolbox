@@ -45,7 +45,7 @@ def test_required_change_count(name, profile, want):
 
 def test_broken_sample_known_issues():
     """第 3 份「有毛病原件」的 4 处问题：2 处字号/行距 + 表题与表注行距。"""
-    name = "发城镇新时代文明实践项目培育工作机制（试行）.docx"
+    name = "××镇新时代文明实践项目培育工作机制（试行）.docx"
     doc = parse_and_classify(sample_path(name))
     errs = _errors(check(doc, rulesmod.load("gb9704")))
 

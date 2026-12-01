@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 from gwtyper.core import convert as cv   # noqa: E402
 from gwtyper.core import export, naming  # noqa: E402
+from gwtyper.tests.conftest import sample_path  # noqa: E402
 from gwtyper.core.model import Finding   # noqa: E402
 
 # 旧 convert.py 对外暴露的 14 个公开名字（拆分后必须一个不少）
@@ -60,7 +61,7 @@ def test_converterror_is_runtimeerror():
 
 def test_docx_to_pdf_pure(tmp_path):
     """docx → PDF（纯 Python 引擎）能出文件且 >0 字节。"""
-    src = ROOT / "发城镇重阳节前夕走访慰问老年人.docx"
+    src = sample_path("××镇重阳节前夕走访慰问老年人.docx")
     assert src.exists(), f"黄金样本缺失：{src}"
 
     opt = cv.Options()

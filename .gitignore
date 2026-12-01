@@ -36,6 +36,9 @@ prefs.json
 villages*.txt
 village_status.json
 *.docx
+# 回归样本（已脱敏，必须入库）
+!gwtyper/tests/fixtures/
+!gwtyper/tests/fixtures/*.docx
 *.xlsx
 *.pdf
 *.jpg

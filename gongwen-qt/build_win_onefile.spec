@@ -13,6 +13,7 @@
 """
 import importlib.util as _ilu
 import os
+import tempfile
 from pathlib import Path
 
 # 一律用相对路径（cwd = D:\公文处理）：绝对中文路径经 argv 传给 PyInstaller 会被
@@ -41,7 +42,6 @@ hidden = [
     "gwtyper.core.listdiff", "gwtyper.core.watermark", "gwtyper.core.mask",
     "gwtyper.core.merge_tables", "gwtyper.core.printcheck", "gwtyper.core.templates",
     "gwtyper.core.scanim", "gwtyper.core.villages",
-    "gwtyper.ui._tools_extra",
 ]
 
 datas = [
@@ -60,7 +60,7 @@ for _pkg in ("fontTools", "openpyxl", "pptx", "rapidocr_onnxruntime",
         datas.append((str(_spec.submodule_search_locations[0]), _pkg))
         print(f"[build_win.spec] 整目录收 {_pkg}")
     else:
-        print(f"[build_win.spec] 警告：本机没装 {_pkg}")
+        raise SystemExit(f"[build_win_onefile.spec] 缺少打包依赖 {_pkg}：请先 pip install -r requirements-build.txt")
 
 a = Analysis(
     [SCRIPT],
@@ -108,7 +108,10 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
-    runtime_tmpdir="rt",
+    # 解包到系统绝对临时目录；原来的相对 "rt" 依赖当前工作目录可写，
+    # 从 Program Files/只读目录启动会解包失败并在 CWD 留残留。
+    runtime_tmpdir=os.path.join(tempfile.gettempdir(), "gongwen-toolbox-rt"),
+    version=str(_ICON_DIR / "build" / "version_info.txt") if (_ICON_DIR / "build" / "version_info.txt").exists() else None,
     icon=ICON if os.path.exists(ICON) else None,
 )
 
