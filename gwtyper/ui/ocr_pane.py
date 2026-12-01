@@ -23,6 +23,7 @@ from ..core import ocr_text as octxt
 from ..core import sysenv
 from . import theme
 from .check import CheckRow
+from ._pane_common import PaneCommonMixin
 from .preview_pane import PreviewPane
 
 # 能识别的源：图片 + 文档（文档先转 PDF 再识别）
@@ -191,7 +192,7 @@ class ResultEditor(tk.Toplevel):
             self._on_cancel()
 
 
-class OcrPane(ttk.Frame):
+class OcrPane(PaneCommonMixin, ttk.Frame):
     """OCR 选项卡。"""
 
     def __init__(self, master, default_dir: str = "", prefs: dict | None = None):
@@ -231,15 +232,6 @@ class OcrPane(ttk.Frame):
         threading.Thread(target=self._detect_engine, daemon=True).start()
 
     # ------------------------------------------------------------ 布局
-    def _build(self) -> None:
-        self.columnconfigure(0, weight=3, minsize=260)
-        self.columnconfigure(1, weight=4, minsize=330)
-        self.columnconfigure(2, weight=3, minsize=240)
-        self.rowconfigure(0, weight=1)
-        self._build_files()
-        self._build_options()
-        self._build_preview()
-
     def _build_files(self) -> None:
         card = ttk.Frame(self, style="Card.TFrame", padding=12)
         card.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
@@ -458,15 +450,6 @@ class OcrPane(ttk.Frame):
         self._prev_tok += 1
         self.preview.clear("选一个文件，这里显示它的样子")
         self.prev_note.set("")
-
-    def _refresh_count(self) -> None:
-        n = len(self.files)
-        self.count.set(f"{n} 个文件")
-        if n:
-            self.ph.place_forget()
-        else:
-            self.ph.place(relx=0.5, rely=0.45, anchor="center")
-        self.btn_go.configure(state="normal" if n and not self.busy else "disabled")
 
     # ------------------------------------------------------------ 选项
     def _mode_info(self):
@@ -722,13 +705,6 @@ class OcrPane(ttk.Frame):
                 f"完成，生成 {done} 个文件（{label}）。\n\n{out_dir}")
         else:
             self.status.set("没有生成文件。")
-
-    def _set_busy(self, on: bool, text: str) -> None:
-        self.busy = on
-        if text:
-            self.status.set(text)
-        self.btn_go.configure(state="disabled" if on else
-                              ("normal" if self.files else "disabled"))
 
     # ------------------------------------------------------------ 拖拽
     def _setup_dnd(self) -> None:

@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 from pathlib import Path
 
 from . import pdfmod
+
+_log = logging.getLogger("gwtyper.core.pdf_engine")
 
 
 def _fitz():
@@ -266,8 +269,9 @@ def pptx_to_images(path: str, out_dir: str) -> list[str]:
     finally:
         try:
             os.remove(tmp_pdf)
-        except OSError:
-            pass
+        except OSError as exc:
+            # 删不掉临时 PDF 不影响这次转换的结果，但要留痕，否则磁盘会被悄悄占满
+            _log.debug("临时 PDF 删除失败（忽略）：%s（%s）", tmp_pdf, exc)
 
 
 def txt_guess_encoding(path: str) -> str:
