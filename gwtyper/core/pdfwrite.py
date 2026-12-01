@@ -332,8 +332,12 @@ def docx_to_pdf(src: str | Path, dst: str | Path, page: dict | None = None,
         expected += sum(len(c.text.strip()) for t in doc.tables
                         for r in t.rows for c in r.cells)
         drawn = state.get("drawn", 0)
-        logging.getLogger("gwtyper.core.pdfwrite").info(
-            "PDF 写入 %d 字 / 原文 %d 字", drawn, expected)
+        # 字体清单日志：出问题时（字被换成别的字体、某段没字）能直接看日志定位，
+        # 不用靠肉眼比对 PDF。缺失字体单独列出来。
+        _log.info("PDF 写入 %d 字 / 原文 %d 字；字体 %s%s", drawn, expected,
+                  "、".join(sorted(pool.files)) or "内建",
+                  "；缺字体 " + "、".join(sorted(pool.missing))
+                  if pool.missing else "")
         if expected and drawn < expected * 0.8:
             raise PureError(
                 f"版面校验失败：只写入 {drawn} 字，原文 {expected} 字，""疑似字体缺失导致漏字，已中止")
