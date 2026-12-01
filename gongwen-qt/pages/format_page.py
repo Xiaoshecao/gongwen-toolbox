@@ -20,7 +20,9 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractTableModel, QThread, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtCore import QUrl
+from ui import feedback
 from ui.filepanel import make_droppable
+from ui.strings import friendly
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QFrame, QMenu,
                                QHBoxLayout, QHeaderView, QLineEdit, QLabel,
@@ -783,7 +785,7 @@ class FormatPage(QWidget):
             from gwtyper.core import learn as learnmod
             prof = learnmod.learn(f)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "学不了", f"读这份文件时出错：{exc}")
+            QMessageBox.warning(self, "学不了", f"读这份文件时出错：{friendly(exc, '学习样式')}")
             return
         name, ok = QInputDialog.getText(self, "给这套排版规范起个名字", "名字：",
                                         text=str(prof.get("name") or "参照件规范"))
@@ -796,12 +798,12 @@ class FormatPage(QWidget):
             learnmod.save(prof, target)
             rulesmod._load_path.cache_clear()
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "存不了", str(exc))
+            QMessageBox.warning(self, "存不了", friendly(exc, "保存样式"))
             return
         self._fill_profiles(keep=target.stem)
-        QMessageBox.information(self, "学好了",
-                                f"已按这份文件生成排版规范「{prof['name']}」，并切换过去。\n"
-                                "可以直接点「开始排版…」用这套规范排别的公文。")
+        feedback.notify(self,
+                        f"已按这份文件生成排版规范「{prof['name']}」，并切换过去。"
+                        "可以直接点「开始排版…」用这套规范排别的公文。", ms=9000)
 
     # ---- 排版规范 ----
     def _profiles(self):
@@ -849,7 +851,7 @@ class FormatPage(QWidget):
             try:
                 from gongwen_qt.ui.rules_editor import RulesDialog  # type: ignore
             except Exception as exc:  # noqa: BLE001
-                QMessageBox.warning(self, "打不开", f"改这套规范的窗口加载失败：{exc}")
+                QMessageBox.warning(self, "打不开", f"改这套规范的窗口加载失败：{friendly(exc, '打开排版规范')}")
                 return
         dlg = RulesDialog(self, key)
         if dlg.exec() and dlg.saved_key:
@@ -897,7 +899,7 @@ class FormatPage(QWidget):
         if not rows:
             return
         if self._busy:
-            QMessageBox.information(self, "正在忙", "等这次做完再删。")
+            feedback.notify(self, "正在排版，等这次做完再删。")
             return
         for r in reversed(rows):
             if 0 <= r < len(self.files):
@@ -908,7 +910,7 @@ class FormatPage(QWidget):
 
     def _clear_files(self):
         if self._busy:
-            QMessageBox.information(self, "正在忙", "等这次做完再清空。")
+            feedback.notify(self, "正在排版，等这次做完再清空。")
             return
         if not self.files:
             return
@@ -978,13 +980,13 @@ class FormatPage(QWidget):
         """人工改当前文件的段落类型。"""
         src = self._current_src()
         if not src:
-            QMessageBox.information(self, "改段落类型", "先在左边选一份文件。")
+            feedback.notify(self, "先在左边选一份文件，再改段落类型。")
             return
         try:
             doc, _cached = _load_doc(src)
             doc, _auto, _review = _classified(doc, self.overrides.get(src))
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "打不开这份文件", f"{Path(src).name}\n{exc}")
+            QMessageBox.warning(self, "打不开这份文件", f"{Path(src).name}\n{friendly(exc, '打开文件')}")
             return
         dlg = RoleDialog(src, doc, self.overrides.get(src), self)
         if not dlg.exec():
@@ -1037,7 +1039,7 @@ class FormatPage(QWidget):
 
     def export_findings(self):
         if not getattr(self, "groups", None):
-            QMessageBox.information(self, "还没有检查结果", f"先点「{T_CHECK}」跑一遍。")
+            feedback.notify(self, f"还没有检查结果，先点「{T_CHECK}」跑一遍。")
             return
         dflt = str(Path(sysenv.export_dir()) / "检查结果.xlsx")
         path, _f = QFileDialog.getSaveFileName(
@@ -1065,7 +1067,7 @@ class FormatPage(QWidget):
                                     fd.actual, fd.expected])
             self.lbl_time.setText(f"已导出：{Path(path).name}")
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "导出失败", f"{exc}")
+            QMessageBox.warning(self, "导出失败", friendly(exc, "导出检查结果"))
 
     def _export_xlsx(self, path: str):
         from openpyxl import Workbook
@@ -1096,7 +1098,7 @@ class FormatPage(QWidget):
     def run_pipeline(self):
         files = [str(p) for p in self.files]
         if not files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         if self._busy:
             return
@@ -1144,14 +1146,14 @@ class FormatPage(QWidget):
             return
         files = self._selected_or_all()
         if not files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         dlg = ApplyDialog(files, self.combo.currentText(), self)
         if dlg.exec() != QDialog.Accepted:
             return
         st = dlg.settings()
         if not st["same_dir"] and not st["out_dir"]:
-            QMessageBox.information(self, "还差一点", "选了「指定文件夹」但没填路径。")
+            feedback.notify(self, "选了「指定文件夹」但没填路径，回上一步补上再点开始。")
             return
         self._start_busy("apply", "排版中…")
         self.apply_worker = ApplyWorker(files, self.combo.currentData() or "gb9704",
@@ -1192,7 +1194,7 @@ class FormatPage(QWidget):
     def _fail(self, title: str, msg):
         self._end_busy()
         self.lbl_time.setText(title)
-        QMessageBox.warning(self, title, str(msg))
+        QMessageBox.warning(self, title, friendly(msg, title) + "\n\n已经排好的文件不受影响，可以只重试这一个。")
 
     def _on_apply_failed(self, msg):
         self._fail("排版失败", msg)

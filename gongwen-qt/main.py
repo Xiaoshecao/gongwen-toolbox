@@ -177,6 +177,11 @@ def main() -> int:
     app = QApplication(sys.argv)
     theme.FAMILY = theme.pick_family()
     app.setFont(theme.app_font(10))
+    try:                                        # 恢复上次选择的字号倍率（显示 → 字号）
+        from gwtyper.core import sysenv
+        theme.apply_scale((sysenv.load_prefs() or {}).get("font_scale", 1.0))
+    except Exception:                           # noqa: BLE001
+        theme.apply_scale(1.0)
     app.setStyleSheet(theme.stylesheet())
     theme.install_combo_fix()
 

@@ -19,6 +19,7 @@ from gwtyper.core import pdf_engine
 from ui.filepanel import FilePanel, accept_suffix, card, hint
 from pages.workers import BatchWorker, FuncWorker
 from pages.tools_pages import IMG_EXT, DOC_EXT, _page_head
+from ui import feedback
 from ui.strings import confirm, friendly, term
 
 
@@ -127,7 +128,7 @@ class ImageCompressPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有图片", "先添加图片。")
+            feedback.notify(self, "还没有图片，先点「添加图片…」。")
             return
         out = self.out.text().strip()
         Path(out).mkdir(parents=True, exist_ok=True)
@@ -219,7 +220,7 @@ class DupPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if len(self.panel.files) < 2:
-            QMessageBox.information(self, "文件太少", "至少加两个文件才谈得上重复。")
+            feedback.notify(self, "文件太少，至少加两个文件才谈得上重复。")
             return
         files = [str(p) for p in self.panel.files]
         self.pb.setVisible(True)
@@ -246,7 +247,7 @@ class DupPage(QWidget):
 
     def export(self):
         if not self._groups:
-            QMessageBox.information(self, "还没有结果", "先点「开始查重」。")
+            feedback.notify(self, "还没有结果，先点「开始查重」。")
             return
         dst, _ = QFileDialog.getSaveFileName(self, "导出 CSV",
                                              str(Path(sysenv.export_dir()) / "查重结果.csv"),
@@ -304,11 +305,11 @@ class WatermarkPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         text = self.text.text().strip()
         if not text:
-            QMessageBox.information(self, "还差一点", "写个水印文字。")
+            feedback.notify(self, "还差水印文字，填一个字再开始。")
             return
         out = Path(self.out.text().strip())
         out.mkdir(parents=True, exist_ok=True)
@@ -351,7 +352,7 @@ class MaskPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head(term("敏感信息脱敏"), "把手机号、身份证号、银行卡号打码；输出到新文件"))
+        root.addLayout(_page_head("敏感信息打码", "把手机号、身份证号、银行卡号打码；输出到新文件"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -379,7 +380,7 @@ class MaskPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         out = Path(self.out.text().strip())
         out.mkdir(parents=True, exist_ok=True)
@@ -460,7 +461,7 @@ class MergeTablePage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有表", "先添加表格文件。")
+            feedback.notify(self, "还没有表格文件，先点「添加文件…」。")
             return
         files = [str(p) for p in self.panel.files]
         dst = self.out.text().strip()
@@ -496,7 +497,7 @@ class PrintCheckPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head(term("打印体检"), "打出来才发现有问题？先查越界、字号太小、行距太挤、图片太糊"))
+        root.addLayout(_page_head("打印前检查（越界/字号/行距）", "打出来才发现有问题？先查越界、字号太小、行距太挤、图片太糊"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -522,7 +523,7 @@ class PrintCheckPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         files = [str(p) for p in self.panel.files]
         self.pb.setVisible(True)
@@ -638,7 +639,7 @@ class ListDiffPage(QWidget):
 
     def export(self):
         if not self._res:
-            QMessageBox.information(self, "还没比对", "先点「开始比对」。")
+            feedback.notify(self, "还没比对，先点「开始比对」。")
             return
         dst, _ = QFileDialog.getSaveFileName(self, "导出结果",
                                              str(Path(sysenv.export_dir()) / "名单比对.txt"),

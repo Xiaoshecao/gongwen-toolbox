@@ -60,7 +60,28 @@ S = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 20, "xxl": 24, "xxxl": 32}  # 4
 R = {"sm": 6, "md": 8, "lg": 10}                                            # 圆角
 H = {"sm": 28, "md": 32, "lg": 36}                                          # 控件高
 T = {"h1": 22, "h2": 15, "body": 13, "caption": 12, "hint": 11}              # 字号（px）
+_BASE_T = dict(T)                                                           # 100% 基准，缩放都以它为准
+SCALE = 1.0                                                                 # 当前字号缩放倍率
+FONT_SCALES = (("标准", 1.0), ("大", 1.15), ("特大", 1.3))
 SIDEBAR_W = 208                                                             # 侧栏宽（8 的倍数）
+
+
+def apply_scale(k: float) -> float:
+    """按倍率缩放字号阶梯并写回 T（样式表下次生成时生效）。
+
+    UX 体检 P1-5：原来 11px 的 Hint 写死在样式里，老年用户看不清也没有入口。
+    现在「显示 → 字号」可选标准/大/特大，倍率存进 prefs 的 font_scale。
+    返回实际生效的倍率（夹在 0.85~1.5 之间，避免挤坏布局）。
+    """
+    global SCALE
+    try:
+        k = float(k)
+    except (TypeError, ValueError):
+        k = 1.0
+    SCALE = max(0.85, min(1.5, k))
+    for key, base in _BASE_T.items():
+        T[key] = max(9, int(round(base * SCALE)))
+    return SCALE
 
 FAMILY = "Microsoft YaHei UI"
 
@@ -308,6 +329,16 @@ def stylesheet() -> str:
         background: {C['surface']}; color: {C['text']};
         border: 1px solid {C['border2']}; padding: 5px 8px; font-size: {T['caption']}px;
     }}
+
+    /* ============ 10. 首次引导条 / 文字按钮 ============ */
+    QFrame#IntroBar {{
+        background: {C['primary_soft']}; border-bottom: 1px solid {C['border']};
+    }}
+    QPushButton#Link {{
+        color: {C['primary']}; background: transparent; border: none;
+        padding: 2px 6px; text-decoration: underline;
+    }}
+    QPushButton#Link:hover {{ color: {C['primary_hover']}; }}
     """
 
 

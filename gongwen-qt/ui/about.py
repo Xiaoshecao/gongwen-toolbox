@@ -84,7 +84,7 @@ class AboutDialog(QDialog):
         text.setOpenExternalLinks(True)
         text.setMinimumHeight(230)
         text.setHtml(f"""
-        <p><b>给基层办公室用的公文工具。</b>排版检查按 GB/T 9704 国标，格式标准可自定义；
+        <p><b>给基层办公室用的公文工具。</b>排版检查按 GB/T 9704 国标，排版规范可自定义；
         另外带格式转换、OCR 识别、批量处理、材料上交台账等日常功能。</p>
         <p><b>许可证：</b>GNU Affero 通用公共许可证第 3 版（AGPL-3.0-or-later）。<br>
         你可以自由使用、修改、再分发；<b>分发（含修改版）时须同样以 AGPL-3.0 开源并保留声明</b>。

@@ -6,9 +6,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QStackedWidget,
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
+                               QMessageBox, QProgressBar, QPushButton, QStackedWidget,
                                QStatusBar, QVBoxLayout, QWidget)
 
 from .about import AboutDialog
@@ -55,7 +59,7 @@ def _safe(factory, name: str):
 def _f_workspace():
     from .workspace import WorkspacePage
     return WorkspacePage([
-        ("公文排版", _safe(_f_format, "FormatPage")),
+        ("一键排版", _safe(_f_format, "FormatPage")),
         ("表格排版", _safe(_f_table, "TablePage")),
         ("模板库", _safe(_f_template, "TemplatePage")),
     ])
@@ -163,8 +167,8 @@ def _f_listdiff():
 
 # ---------------------------------------------------------------- 页面注册表（5 组 18 项）
 PAGES: list[PageSpec] = [
-    # 公文排版（工作区：3 个 tab 合成 1 条侧栏）
-    PageSpec("workspace", "公文排版", "公文排版", _f_workspace),
+    # 公文排版（工作区：3 个 tab 合成 1 条侧栏；首条不设分组标题，避免「公文排版」同屏多次）
+    PageSpec("workspace", "公文排版", "", _f_workspace),
     # 文档处理
     PageSpec("convert", "格式转换", "文档处理", _f_convert),
     PageSpec("merge", "文档合并", "文档处理", _f_merge),
@@ -177,7 +181,7 @@ PAGES: list[PageSpec] = [
     PageSpec("dup", "文件查重", "批量处理", _f_dup),
     PageSpec("deskew", "扫描件摆正", "批量处理", _f_deskew),
     PageSpec("watermark", "加水印", "批量处理", _f_watermark),
-    PageSpec("mask", "脱敏打码", "批量处理", _f_mask),
+    PageSpec("mask", "敏感信息打码", "批量处理", _f_mask),
     PageSpec("mergetable", "数据汇总", "批量处理", _f_mergetable),
     PageSpec("printcheck", "打印前检查", "批量处理", _f_printcheck),
     # 生成小工具
@@ -252,12 +256,231 @@ class MainWindow(QMainWindow):
         self.sidebar.currentChanged.connect(self.stack.setCurrentIndex)
         self.sidebar.aboutClicked.connect(self.show_about)
 
+        # —— 状态栏：左侧一行文字，右侧进度条 + 打开文件夹。所有成功反馈都走这里，不再弹框 ——
         sb = QStatusBar()
-        sb.showMessage("就绪")
+        sb.setSizeGripEnabled(False)
+        self._sb_label = QLabel("就绪")
+        self._sb_label.setObjectName("Muted")
+        sb.addWidget(self._sb_label, 1)
+        self._pb = QProgressBar()
+        self._pb.setFixedWidth(160)
+        self._pb.setTextVisible(False)
+        self._pb.setVisible(False)
+        sb.addPermanentWidget(self._pb)
+        self._btn_open = QPushButton("打开文件夹")
+        self._btn_open.setFlat(True)
+        self._btn_open.setCursor(Qt.PointingHandCursor)
+        self._btn_open.setVisible(False)
+        self._btn_open.clicked.connect(self.open_last_dir)
+        sb.addPermanentWidget(self._btn_open)
         self.setStatusBar(sb)
+        self._last_dir = None
+        self._msg_timer = QTimer(self)
+        self._msg_timer.setSingleShot(True)
+        self._msg_timer.timeout.connect(self._status_idle)
+
+        self._build_menus()
+        self._build_intro()
 
         # 默认停在第一页
         self.sidebar.select(0)
+
+    # ------------------------------------------------------------ 非阻塞反馈
+    def notify(self, text: str, folder=None, ms: int = 6000) -> None:
+        """成功/轻提示：状态栏一行字 + 可选「打开文件夹」，不打断操作。"""
+        self._sb_label.setText(str(text))
+        self._pb.setVisible(False)
+        if folder:
+            self._last_dir = str(folder)
+            self._btn_open.setVisible(True)
+        else:
+            self._btn_open.setVisible(False)
+        self._msg_timer.start(max(1500, int(ms)))
+
+    def busy(self, text: str, value=None, maximum=None) -> None:
+        """进度：状态栏文字 + 进度条；value 为 None 时只显示文字。"""
+        self._msg_timer.stop()
+        self._sb_label.setText(str(text))
+        self._btn_open.setVisible(False)
+        if value is None:
+            self._pb.setVisible(False)
+            return
+        self._pb.setVisible(True)
+        if maximum is not None:
+            self._pb.setRange(0, max(1, int(maximum)))
+        self._pb.setValue(int(value))
+
+    def _status_idle(self) -> None:
+        self._sb_label.setText("就绪")
+        self._pb.setVisible(False)
+
+    def open_last_dir(self) -> None:
+        if self._last_dir:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_dir))
+
+    def _open_export_dir(self) -> None:
+        try:
+            from gwtyper.core import sysenv
+            d = str(sysenv.export_dir())
+        except Exception:  # noqa: BLE001
+            d = str(Path.home())
+        Path(d).mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(d))
+
+    # ------------------------------------------------------------ 菜单与快捷键
+    def _build_menus(self) -> None:
+        from . import theme as _theme
+        mb = self.menuBar()
+        m_file = mb.addMenu("文件(&F)")
+        a = QAction("打开导出文件夹", self)
+        a.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        a.triggered.connect(self._open_export_dir)
+        m_file.addAction(a)
+        m_file.addSeparator()
+        q = QAction("退出", self)
+        q.setShortcut(QKeySequence("Ctrl+Q"))
+        q.triggered.connect(self.close)
+        m_file.addAction(q)
+
+        m_view = mb.addMenu("显示(&V)")
+        fs = m_view.addMenu("字号")
+        self._font_group = QActionGroup(self)
+        self._font_group.setExclusive(True)
+        for label, k in _theme.FONT_SCALES:
+            act = QAction(label, self, checkable=True)
+            act.setChecked(abs(_theme.SCALE - k) < 1e-6)
+            act.triggered.connect(lambda _=False, kk=k: self.set_font_scale(kk))
+            self._font_group.addAction(act)
+            fs.addAction(act)
+        fs.addSeparator()
+        m_view.addAction(self._page_action("下一个功能", "Ctrl+]", 1))
+        m_view.addAction(self._page_action("上一个功能", "Ctrl+[", -1))
+        m_view.addSeparator()
+        a_big = QAction("放大字号", self)
+        a_big.setShortcut(QKeySequence("Ctrl+="))
+        a_big.triggered.connect(lambda: self._bump_scale(1))
+        m_view.addAction(a_big)
+        a_small = QAction("缩小字号", self)
+        a_small.setShortcut(QKeySequence("Ctrl+-"))
+        a_small.triggered.connect(lambda: self._bump_scale(-1))
+        m_view.addAction(a_small)
+
+        m_help = mb.addMenu("帮助(&H)")
+        h1 = QAction("快速上手", self)
+        h1.setShortcut(QKeySequence("F1"))
+        h1.triggered.connect(self.show_help)
+        m_help.addAction(h1)
+        h2 = QAction("快捷键一览", self)
+        h2.triggered.connect(self.show_shortcuts)
+        m_help.addAction(h2)
+        m_help.addSeparator()
+        h3 = QAction("关于公文工具箱", self)
+        h3.triggered.connect(self.show_about)
+        m_help.addAction(h3)
+
+    def _page_action(self, text: str, keys: str, step: int) -> QAction:
+        act = QAction(text, self)
+        act.setShortcut(QKeySequence(keys))
+        act.triggered.connect(lambda: self._step_page(step))
+        return act
+
+    def _step_page(self, step: int) -> None:
+        n = self.stack.count()
+        if n:
+            self.sidebar.select((self.stack.currentIndex() + step) % n)
+
+    def _bump_scale(self, step: int) -> None:
+        """Ctrl+= / Ctrl+- ：在「标准/大/特大」之间调一档。"""
+        from . import theme as _theme
+        scales = [k for _l, k in _theme.FONT_SCALES]
+        cur = min(range(len(scales)), key=lambda i: abs(scales[i] - _theme.SCALE))
+        nxt = max(0, min(len(scales) - 1, cur + step))
+        self.set_font_scale(scales[nxt])
+
+    def set_font_scale(self, k: float) -> None:
+        from . import theme as _theme
+        _theme.apply_scale(k)
+        QApplication.instance().setStyleSheet(_theme.stylesheet())
+        for act in self._font_group.actions():
+            act.setChecked(abs(_theme.SCALE - float(k)) < 1e-6)
+        try:
+            from gwtyper.core import sysenv
+            prefs = sysenv.load_prefs() or {}
+            prefs["font_scale"] = _theme.SCALE
+            sysenv.save_prefs(prefs)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def show_help(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle("快速上手")
+        box.setText("三步完成一次排版")
+        box.setInformativeText(
+            "1. 左侧选一个功能（首页是「一键排版」）。\n"
+            "2. 左侧「添加文件…」选要处理的文件，或直接拖进来。\n"
+            "3. 点右下角蓝色按钮开始；结果看右侧，完成后状态栏会出现「打开文件夹」。\n\n"
+            "其它常用：F1 打开本说明；显示→字号 可放大字；"
+            "Ctrl+] / Ctrl+[ 切换功能；Esc 清空搜索框。"
+        )
+        box.setStandardButtons(QMessageBox.Ok)
+        box.exec()
+
+    def show_shortcuts(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle("快捷键一览")
+        box.setText("常用快捷键")
+        box.setInformativeText(
+            "Ctrl+O  添加文件（在文件列表里）\n"
+            "Delete  移除选中的文件\n"
+            "F1      快速上手\n"
+            "Ctrl+] / Ctrl+[  下一个 / 上一个功能\n"
+            "Ctrl+= / Ctrl+-  放大 / 缩小字号\n"
+            "Ctrl+Shift+O  打开导出文件夹\n"
+            "Ctrl+Q  退出\n"
+            "Esc     清空搜索框"
+        )
+        box.setStandardButtons(QMessageBox.Ok)
+        box.exec()
+
+    # ------------------------------------------------------------ 首次引导
+    def _build_intro(self) -> None:
+        try:
+            from gwtyper.core import sysenv
+            seen = bool((sysenv.load_prefs() or {}).get("seen_intro"))
+        except Exception:  # noqa: BLE001
+            seen = True
+        if seen:
+            return
+        bar = QFrame()
+        bar.setObjectName("IntroBar")
+        hl = QHBoxLayout(bar)
+        hl.setContentsMargins(12, 8, 12, 8)
+        hl.setSpacing(8)
+        lab = QLabel("第一次用？① 左侧选功能  ② 添加文件  ③ 点蓝色按钮，结果在右侧看。")
+        lab.setObjectName("Caption")
+        lab.setWordWrap(True)
+        hl.addWidget(lab, 1)
+        btn = QPushButton("知道了")
+        btn.setObjectName("Link")
+        btn.setFlat(True)
+        btn.setCursor(Qt.PointingHandCursor)
+        hl.addWidget(btn)
+        self._intro = bar
+        # 插到页面区域上方（header 之后）
+        lay = self.centralWidget().layout()
+        lay.insertWidget(1, bar)
+
+        def _dismiss():
+            bar.setVisible(False)
+            try:
+                from gwtyper.core import sysenv
+                prefs = sysenv.load_prefs() or {}
+                prefs["seen_intro"] = True
+                sysenv.save_prefs(prefs)
+            except Exception:  # noqa: BLE001
+                pass
+
+        btn.clicked.connect(_dismiss)
 
     def show_about(self):
         AboutDialog(self).exec()

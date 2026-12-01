@@ -32,6 +32,28 @@ def hint(text: str = "") -> QLabel:
     return lb
 
 
+class _EmptyList(QListWidget):
+    """空列表时在正中画一句引导，而不是只留一片空白（UX 报告 P1-3）。"""
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(parent)
+        self._empty_text = text
+
+    def paintEvent(self, ev):  # noqa: N802
+        super().paintEvent(ev)
+        if self.count():
+            return
+        from PySide6.QtCore import QRect, Qt as _Qt
+        from PySide6.QtGui import QColor, QPainter
+        from .theme import C
+        p = QPainter(self.viewport())
+        p.setPen(QColor(C["text3"]))
+        r = QRect(12, 12, max(40, self.viewport().width() - 24),
+                  max(40, self.viewport().height() - 24))
+        p.drawText(r, _Qt.AlignCenter | _Qt.TextWordWrap, self._empty_text)
+        p.end()
+
+
 class FilePanel(QWidget):
     """左栏：文件列表 + 添加文件/文件夹/清空。支持拖入。"""
 
@@ -67,7 +89,7 @@ class FilePanel(QWidget):
         lay.addLayout(bar2)
 
         self.setAcceptDrops(True)
-        self.list = QListWidget()
+        self.list = _EmptyList("这里还没有文件\n点上方「添加文件…」，或把文件直接拖进来")
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection if multiple
                                    else QAbstractItemView.SingleSelection)
         self.list.setAcceptDrops(True)

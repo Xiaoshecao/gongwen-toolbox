@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""格式标准设置（自定义规则）——Qt 版。
+"""排版规范设置（自定义规则）——Qt 版。
 
-对应旧版 tkinter 的「规则集设置」：页面边距 / 页码 / 表格字号 + 各段落角色的
+对应旧版 tkinter 的「规则集设置」：页面边距 / 页码 / 表格字号 + 各段落类型的
 字体、字号、加粗、对齐、行距、缩进、段前段后。改完可以「应用到当前标准」或
 「另存为新的标准」。
 """
@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
 
 from gwtyper.core import rules as rulesmod
 from gwtyper.core.model import ROLE_CN
+from ui import feedback
+from ui.strings import friendly
 
 ALIGNS = [("left", "左对齐"), ("center", "居中"), ("right", "右对齐"),
           ("justify", "两端对齐")]
@@ -99,19 +101,19 @@ class FontBox(QComboBox):
         return (self.currentText() or "").strip() or "仿宋_GB2312"
 
 class RulesDialog(QDialog):
-    """编辑一个格式标准。ok 后 config 里是完整规则 dict。"""
+    """编辑一份排版规范。ok 后 config 里是完整规则 dict。"""
 
     def __init__(self, parent, key: str):
         super().__init__(parent)
         self.key = key
         self.data = rulesmod.load(key) or {}
-        self.setWindowTitle(f"格式标准设置 · {self.data.get('name', key)}")
+        self.setWindowTitle(f"排版规范设置 · {self.data.get('name', key)}")
         self.resize(980, 640)
 
         lay = QVBoxLayout(self)
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_page(), "页面")
-        self.tabs.addTab(self._build_roles(), "段落角色")
+        self.tabs.addTab(self._build_roles(), "段落类型")
         lay.addWidget(self.tabs, 1)
 
         bar = QHBoxLayout()
@@ -309,7 +311,7 @@ class RulesDialog(QDialog):
 
     def _dump(self, d: dict, path: Path) -> None:
         clean = {k: v for k, v in d.items() if not k.startswith("_")}
-        text = ("# 由「格式标准设置」保存\n"
+        text = ("# 由「排版规范设置」保存\n"
                 + yaml.safe_dump(clean, allow_unicode=True, sort_keys=False))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -322,11 +324,11 @@ class RulesDialog(QDialog):
             self._dump(d, target)
             self.saved_path = target
             self.saved_key = Path(target).stem
-            QMessageBox.information(self, "已保存",
-                                    f"改好了，存到：\n{target}\n\n（原来的内置标准没动，这是你的覆盖版本）")
+            feedback.notify(self,
+                            f"改好了，存到：{target}（原来的内置标准没动，这是你的覆盖版本）", ms=9000)
             self.accept()
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "保存失败", str(exc))
+            QMessageBox.warning(self, "保存失败", friendly(exc, "保存排版规范"))
 
     def save_as_new(self):
         name, ok = QInputDialog.getText(self, "另存为新的标准", "起个名字：")
@@ -339,7 +341,7 @@ class RulesDialog(QDialog):
             self._dump(d, target)
             self.saved_path = target
             self.saved_key = Path(target).stem
-            QMessageBox.information(self, "已保存", f"新标准存到：\n{target}")
+            feedback.notify(self, f"新标准「{name.strip()}」存到：{target}", ms=9000)
             self.accept()
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "保存失败", str(exc))
+            QMessageBox.warning(self, "保存失败", friendly(exc, "另存排版规范"))

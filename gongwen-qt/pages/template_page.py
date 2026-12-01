@@ -15,6 +15,7 @@ from gwtyper.core import sysenv
 from gwtyper.core import templates as T
 from ui.filepanel import card, hint
 from pages.tools_pages import _page_head
+from ui import feedback
 from ui.strings import friendly
 
 
@@ -97,7 +98,7 @@ class TemplatePage(QWidget):
         try:
             T.build(self._key, dst, values)
             self.status.setText(f"已生成：{dst}")
-            QMessageBox.information(self, "完成", f"生成好了：\n{dst}")
+            feedback.notify(self, f"生成好了：{Path(dst).name}", folder=str(Path(dst).parent), ms=8000)
         except PermissionError:
             # 装到 Program Files 之类的地方、或桌面被锁，会报需要管理员权限；改写到程序数据目录
             alt = Path(sysenv.data_dir()) / "模板输出" / Path(dst).name
@@ -105,7 +106,8 @@ class TemplatePage(QWidget):
                 alt.parent.mkdir(parents=True, exist_ok=True)
                 T.build(self._key, str(alt), values)
                 self.status.setText(f"已生成：{alt}")
-                QMessageBox.information(self, "完成", f"原位置写不进去（需要管理员权限），已改存到：\n{alt}")
+                feedback.notify(self, f"原位置写不进去（需要管理员权限），已改存到：{alt}",
+                                folder=str(alt.parent), ms=9000)
             except Exception as exc:  # noqa: BLE001
                 QMessageBox.warning(self, "生成失败", friendly(exc, "生成公文"))
         except Exception as exc:  # noqa: BLE001

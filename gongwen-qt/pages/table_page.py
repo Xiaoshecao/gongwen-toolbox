@@ -14,6 +14,7 @@ from gwtyper.core import table_style as TS
 
 from pages.workers import BatchWorker  # noqa: F401  (统一消息泵)
 from ui.filepanel import FilePanel, card, hint
+from ui import feedback
 from ui.strings import friendly, term
 
 
@@ -62,11 +63,11 @@ class TablePage(QWidget):
         t.setObjectName("H1")
         bar.addWidget(t)
         bar.addSpacing(14)
-        bar.addWidget(QLabel(term("表格样式")))
+        bar.addWidget(QLabel("表格模板（学会的样式）"))
         self.combo = QComboBox()
         self.combo.setMinimumWidth(260)
         bar.addWidget(self.combo)
-        self.btn_learn = QPushButton(term("从样表学习…"))
+        self.btn_learn = QPushButton("照样表学样式…")
         self.btn_learn.setToolTip("给一份已经排好的表格（Excel .xlsx 或 Word .docx），学出它的行高列宽、字体、边框和页边距")
         self.btn_del = QPushButton("删除样式")
         bar.addWidget(self.btn_learn)
@@ -95,7 +96,7 @@ class TablePage(QWidget):
         row.addWidget(self.btn_pick)
         l2.addLayout(row)
         row2 = QHBoxLayout()
-        self.btn_go = QPushButton(term("按样式排版表格"))
+        self.btn_go = QPushButton("套用样式排版")
         self.btn_go.setObjectName("Primary")
         self.btn_go.setEnabled(False)
         self.btn_open = QPushButton("打开输出文件夹")
@@ -163,8 +164,9 @@ class TablePage(QWidget):
             QMessageBox.warning(self, "存不了", friendly(exc, "保存表格模板"))
             return
         self._reload(keep=str(p))
-        QMessageBox.information(self, "学好了",
-                                f"已保存表格模板「{self.combo.currentText()}」。\n\n{TS.describe(self._style or {})}")
+        feedback.notify(self,
+                        f"已保存表格模板「{self.combo.currentText()}」。{TS.describe(self._style or {})}",
+                        ms=9000)
 
     def delete_style(self):
         p = self.combo.currentData()
@@ -205,10 +207,11 @@ class TablePage(QWidget):
         self.worker = None
         self._sync()
         self.status.setText(f"完成 {len(ok)} 个，失败 {len(bad)} 个")
-        msg = f"排版完成 {len(ok)} 个文件。\n输出目录：{out_dir}"
+        feedback.notify(self, f"排版完成 {len(ok)} 个文件，在：{out_dir}", folder=str(out_dir), ms=9000)
         if bad:
-            msg += "\n\n失败：\n" + "\n".join(f"· {Path(f).name}：{e}" for f, e in bad[:10])
-        QMessageBox.information(self, "表格排版", msg)
+            names = "\n".join(f"· {Path(f).name}：{e}" for f, e in bad[:10])
+            QMessageBox.warning(self, "表格排版·部分失败",
+                                f"{names}\n\n成功的 {len(ok)} 个已经排好，可以只重试失败的。")
 
     def open_out(self):
         d = self.out.text().strip()

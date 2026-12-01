@@ -20,6 +20,7 @@ from gwtyper.core import sysenv
 from gwtyper.core import villages as V
 from gwtyper.core import notice as _notice
 from gwtyper.core import archive as _archive
+from ui import feedback
 from ui.strings import confirm, friendly, term
 
 COL_NAME, COL_STATE, COL_WHY = 0, 1, 2
@@ -78,7 +79,6 @@ class ChecklistPage(QWidget):
 
         row = QHBoxLayout()
         self.btn_save = QPushButton("保存名单")
-        self.btn_save.setObjectName("Primary")
         self.btn_excel = QPushButton("从 Excel 解析…")
         row.addWidget(self.btn_save)
         row.addWidget(self.btn_excel)
@@ -109,6 +109,7 @@ class ChecklistPage(QWidget):
 
         row2 = QHBoxLayout()
         self.btn_scan = QPushButton("选文件夹，按文件名认…")
+        self.btn_scan.setObjectName("Primary")
         self.btn_all = QPushButton("全部已交")
         self.btn_none = QPushButton("全部未交")
         self.btn_export = QPushButton("导出未交清单…")
@@ -186,7 +187,7 @@ class ChecklistPage(QWidget):
         V.save_status(keep)
         self.refresh()
         if not quiet:
-            QMessageBox.information(self, "已保存", f"名单已保存：{len(names)} 个。")
+            feedback.notify(self, f"名单已保存：{len(names)} 个。")
 
     def load_preset(self):
         key = self.preset.currentData()
@@ -198,11 +199,11 @@ class ChecklistPage(QWidget):
             QMessageBox.warning(self, "载入失败", friendly(exc, "载入名单"))
             return
         self.text.setPlainText("\n".join(names))
-        QMessageBox.information(self, "已载入", f"「{key}」共 {len(names)} 个，确认后点「保存名单」。")
+        feedback.notify(self, f"已载入「{key}」共 {len(names)} 个，确认后点「保存名单」。")
 
     def save_preset(self):
         if not self.text.toPlainText().strip():
-            QMessageBox.information(self, "名单是空的", "先写几个名称再存常用名单。")
+            feedback.notify(self, "名单是空的，先写几个名称再存常用名单。")
             return
         name, ok = QInputDialog.getText(self, "存为常用名单", "给这套名单起个名字：")
         if not ok or not name.strip():
@@ -211,7 +212,7 @@ class ChecklistPage(QWidget):
         V.save_preset(name.strip(), names)
         self.refresh_presets()
         self.preset.setCurrentText(name.strip())
-        QMessageBox.information(self, "已保存", f"常用名单「{name.strip()}」（{len(names)} 个）已保存。")
+        feedback.notify(self, f"常用名单「{name.strip()}」（{len(names)} 个）已保存。")
 
     def import_excel(self):
         p, _ = QFileDialog.getOpenFileName(self, "选择 Excel", "", "Excel (*.xlsx *.xlsm)")
@@ -224,13 +225,13 @@ class ChecklistPage(QWidget):
             return
         names = res.get("names") or []
         if not names:
-            QMessageBox.information(self, "没读到名称", "这个表里没找到像名称的内容。")
+            feedback.notify(self, "这个表里没找到像名称的内容，换一列或换个表试试。")
             return
         self.text.setPlainText("\n".join(names))
-        QMessageBox.information(
-            self, "解析完成",
-            f"从第「{res.get('column', '')}」列读到 {len(names)} 个名称，已填进左边。\n"
-            "核对没问题就点「保存名单」；想留着下次用就点「存为常用名单」。")
+        feedback.notify(
+            self,
+            f"从第「{res.get('column', '')}」列读到 {len(names)} 个名称，已填进左边。"
+            "核对没问题就点「保存名单」；想留着下次用就点「存为常用名单」。", ms=9000)
 
     # ---- 台账 ----
     def _toggle_row(self, row, _col):
@@ -270,9 +271,9 @@ class ChecklistPage(QWidget):
         V.save_status(self.status)
         self.refresh()
         got = len(hits)
-        QMessageBox.information(
-            self, "识别完成",
-            f"扫了 {len(files)} 个文件，认出 {got} 个已交；还有 {len(self.names) - got} 个没认到。")
+        feedback.notify(
+            self,
+            f"扫了 {len(files)} 个文件，认出 {got} 个已交；还有 {len(self.names) - got} 个没认到。", ms=9000)
 
     def _load_names_from_box(self):
         names = [ln.strip() for ln in self.text.toPlainText().splitlines() if ln.strip()]
@@ -283,11 +284,11 @@ class ChecklistPage(QWidget):
     def make_notice(self, urge: bool):
         names = self._load_names_from_box()
         if not names:
-            QMessageBox.information(self, "还没有名单", "先在左边填名单并保存。")
+            feedback.notify(self, "还没有名单，先在左边填名单并保存。")
             return
         todo = [n for n in names if not (self.status.get(n) or {}).get("done")]
         if not todo:
-            QMessageBox.information(self, "都交了", "全部交齐，不用发通报了。")
+            feedback.notify(self, "全部交齐，不用发通报了。")
             return
         what = "材料报送情况" if not urge else "材料催报"
         title = QInputDialog.getText(self, "标题", "标题", text=f"关于{what}的{'通报' if not urge else '通知'}")
@@ -312,7 +313,8 @@ class ChecklistPage(QWidget):
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "生成失败", friendly(exc, "生成未交清单"))
             return
-        QMessageBox.information(self, "已生成", f"{out}\n\n未交 {len(todo)} 个：\n" + "、".join(todo[:20]))
+        feedback.notify(self, f"已生成：{Path(out).name}，未交 {len(todo)} 个：" + "、".join(todo[:20]),
+                        folder=str(Path(out).parent), ms=9000)
 
     def do_archive(self):
         names = self._load_names_from_box()
@@ -325,7 +327,7 @@ class ChecklistPage(QWidget):
             files = [str(p) for p in root.iterdir() if p.is_file()] or \
                     [str(p) for p in root.rglob("*") if p.is_file()]
         if not files:
-            QMessageBox.information(self, "没有文件", "这个文件夹里没有文件。")
+            feedback.notify(self, "这个文件夹里没有文件，换个文件夹试试。")
             return
         out_dir = QFileDialog.getExistingDirectory(self, "归档到哪个文件夹（会按单位建子文件夹）")
         if not out_dir:
@@ -337,15 +339,15 @@ class ChecklistPage(QWidget):
             return
         done = res.get("done") or {}
         unknown = res.get("unknown") or []
-        QMessageBox.information(
-            self, "归档完成",
-            f"归到 {len(done)} 个单位的文件夹；没认出来的 {len(unknown)} 个留在原处。\n\n"
-            f"输出目录：{res.get('out')}")
+        feedback.notify(
+            self,
+            f"归到 {len(done)} 个单位的文件夹；没认出来的 {len(unknown)} 个留在原处。",
+            folder=res.get("out"), ms=9000)
 
     def export_todo(self):
         todo = [n for n in self.names if not (self.status.get(n) or {}).get("done")]
         if not todo:
-            QMessageBox.information(self, "都交了", "全部交齐，没有未交的。")
+            feedback.notify(self, "全部交齐，没有未交的。")
             return
         p, flt = QFileDialog.getSaveFileName(
             self, "导出未交清单", str(Path(sysenv.export_dir()) / "未交清单.txt"),
@@ -361,4 +363,4 @@ class ChecklistPage(QWidget):
         else:
             Path(p).write_text("未交材料名单\n\n" + "\n".join(f"{i}. {n}" for i, n in enumerate(todo, 1)),
                                encoding="utf-8-sig")
-        QMessageBox.information(self, "已导出", f"{len(todo)} 个未交，已存到：\n{p}")
+        feedback.notify(self, f"{len(todo)} 个未交，已存到：{Path(p).name}", folder=str(Path(p).parent))

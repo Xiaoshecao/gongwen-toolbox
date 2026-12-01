@@ -18,6 +18,7 @@ from gwtyper.core import scanim, sysenv
 from gwtyper.core import pdf_engine
 from gwtyper.core.formdoc import write_table_docx as _write_table_docx
 from ui.filepanel import FilePanel, accept_suffix, card, hint
+from ui import feedback
 from ui.strings import confirm, friendly, term
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
@@ -141,7 +142,7 @@ class RenamePage(QWidget):
     def apply(self):
         files = self.panel.files
         if not files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         self.preview()
         plans = []
@@ -265,7 +266,7 @@ class StatPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "还没有文件，先点上方「添加文件…」。")
             return
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.panel.files))
@@ -289,7 +290,7 @@ class StatPage(QWidget):
 
     def export(self):
         if not self._rows:
-            QMessageBox.information(self, "还没统计", "先点「开始统计」。")
+            feedback.notify(self, "还没统计，先点「开始统计」。")
             return
         dst, _ = QFileDialog.getSaveFileName(self, "导出 CSV",
                                              str(Path(sysenv.export_dir()) / "字数统计.csv"),
@@ -338,7 +339,7 @@ class DeskewPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
-        root.addLayout(_page_head(term("扫描件纠偏"), "把拍歪的、带黑边的扫描页摆正、裁边（不改颜色）"))
+        root.addLayout(_page_head("扫描件摆正·裁边", "把拍歪的、带黑边的扫描页摆正、裁边（不改颜色）"))
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -386,7 +387,7 @@ class DeskewPage(QWidget):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有图片", "先添加图片。")
+            feedback.notify(self, "还没有图片，先点「添加图片…」。")
             return
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.panel.files))
@@ -403,9 +404,10 @@ class DeskewPage(QWidget):
         self.btn_go.setEnabled(True)
         self.status.setText(f"处理 {ok} 张" + (f"，失败 {len(bad)} 张" if bad else ""))
         if bad:
-            QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]))
+            QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]) + "\n\n成功的已保存，可以只重试失败的。")
         else:
-            QMessageBox.information(self, "完成", f"处理好了 {ok} 张，在：{self.out.text()}")
+            feedback.notify(self, f"处理好了 {ok} 张，在：{self.out.text()}",
+                            folder=self.out.text(), ms=8000)
 
 
 # ---------------------------------------------------------------- 签到表 / 交接单
@@ -493,7 +495,7 @@ class FormPage(QWidget):
     def build(self):
         rows = self._parse_names()
         if not rows:
-            QMessageBox.information(self, "还没名单", "先在左边把名单一行一个填上。")
+            feedback.notify(self, "还没名单，先在左边把名单一行一个填上。")
             return
         dst, _ = QFileDialog.getSaveFileName(
             self, "保存 Word 表",
@@ -508,6 +510,6 @@ class FormPage(QWidget):
             _write_table_docx(Path(dst), self.kind.currentData(), self.title.text(),
                               self.sub.text(), self.day.text(), names)
             self.status.setText(f"已生成：{dst}")
-            QMessageBox.information(self, "完成", f"生成好了：\n{dst}")
+            feedback.notify(self, f"生成好了：{Path(dst).name}", folder=str(Path(dst).parent), ms=8000)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "生成失败", friendly(exc, "生成表格"))

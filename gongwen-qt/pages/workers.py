@@ -31,11 +31,18 @@ class BatchWorker(QThread):
     def __init__(self, files, fn, parent=None):
         super().__init__(parent)
         self.files, self._fn = list(files), fn
+        self._cancel = False
+
+    def cancel(self):
+        """请求取消：做完当前这份就停，已完成的不回滚。"""
+        self._cancel = True
 
     def run(self):
         ok, bad = 0, []
         n = len(self.files)
         for i, f in enumerate(self.files, 1):
+            if self._cancel:
+                break
             self.progress.emit(i, n, str(f).rsplit("\\", 1)[-1])
             try:
                 self._fn(f)

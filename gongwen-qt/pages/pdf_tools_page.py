@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
 
 from gwtyper.core import office, sysenv
 from gwtyper.core import pdf_engine as pe
+from ui import feedback
 from ui.filepanel import FilePanel, accept_suffix, card, hint
 from pages.workers import BatchWorker
 from pages.tools_pages import _page_head
@@ -57,6 +58,9 @@ class PdfToolsPage(QWidget):
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(8)
+        self.lbl_pwd = QLabel("密码")
+        self.lbl_pages = QLabel("页码")
+        self.lbl_fmt = QLabel("页码格式")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
         self.password.setPlaceholderText("密码")
@@ -64,13 +68,17 @@ class PdfToolsPage(QWidget):
         self.pages.setPlaceholderText("例如 1-3,5（不填就是全部）")
         self.fmt = QLineEdit("— {n} —")
         self.fmt.setPlaceholderText("页码格式，如 — {n} — 或 第 {n} 页 / 共 {total} 页")
-        grid.addWidget(QLabel("密码"), 0, 0)
+        grid.addWidget(self.lbl_pwd, 0, 0)
         grid.addWidget(self.password, 0, 1)
-        grid.addWidget(QLabel("页码"), 1, 0)
+        grid.addWidget(self.lbl_pages, 1, 0)
         grid.addWidget(self.pages, 1, 1)
-        grid.addWidget(QLabel("页码格式"), 2, 0)
+        grid.addWidget(self.lbl_fmt, 2, 0)
         grid.addWidget(self.fmt, 2, 1)
         rl.addLayout(grid)
+
+        # 每项说明只在选中该项时出现，避免一屏全是看不懂的字段（UX 报告 P1-2）
+        self.lbl_what = hint("")
+        rl.addWidget(self.lbl_what)
 
         row = QHBoxLayout()
         row.addWidget(QLabel("保存到"))
@@ -94,6 +102,10 @@ class PdfToolsPage(QWidget):
         self.btn_go = QPushButton("开始处理")
         self.btn_go.setObjectName("Primary")
         rl.addWidget(self.btn_go)
+        self.btn_cancel = QPushButton("取消")
+        self.btn_cancel.setVisible(False)
+        self.btn_cancel.clicked.connect(self.cancel)
+        rl.addWidget(self.btn_cancel)
         rl.addWidget(hint("注：Word 导 PDF 带书签要用本机 WPS / Office；其他操作不依赖办公软件。"))
         rl.addStretch(1)
         body.addWidget(right, 3)
@@ -106,15 +118,30 @@ class PdfToolsPage(QWidget):
 
     def _sync(self):
         k = self.op.currentData()
-        self.password.setEnabled(k in ("encrypt", "decrypt"))
-        self.pages.setEnabled(k == "extract")
-        self.fmt.setEnabled(k == "number")
+        show_pwd = k in ("encrypt", "decrypt")
+        show_pages = k == "extract"
+        show_fmt = k == "number"
+        for w in (self.lbl_pwd, self.password):
+            w.setVisible(show_pwd)
+        for w in (self.lbl_pages, self.pages):
+            w.setVisible(show_pages)
+        for w in (self.lbl_fmt, self.fmt):
+            w.setVisible(show_fmt)
+        tips = {
+            "encrypt": "给 PDF 设一个打开密码，别人要有密码才能看。",
+            "decrypt": "去掉已有密码，得先知道原密码。",
+            "compress": "尽量压小文件，画质基本不变。",
+            "extract": "从每份 PDF 里抽出指定页，写成新 PDF；不填就是全部。",
+            "bookmark": "把 Word 转成 PDF，并按标题生成书签目录（用本机 WPS/Office）。",
+            "number": "给每页加页码，{n} 是页码，{total} 是总页数。",
+        }
+        self.lbl_what.setText(tips.get(k, ""))
 
     def run(self):
         if self.worker and self.worker.isRunning():
             return
         if not self.panel.files:
-            QMessageBox.information(self, "还没有文件", "先添加文件。")
+            feedback.notify(self, "先在左边添加要处理的 PDF 文件。")
             return
         k = self.op.currentData()
         out = Path(self.out.text().strip())
@@ -122,7 +149,8 @@ class PdfToolsPage(QWidget):
         pwd = self.password.text()
         spec = self.pages.text().strip()
         if k in ("encrypt", "decrypt") and not pwd:
-            QMessageBox.information(self, "还差一点", "填个密码。")
+            self.password.setFocus()
+            feedback.notify(self, "这一项要填密码：加密设一个新密码，去密码填原密码。")
             return
 
         def one(src):
@@ -145,18 +173,27 @@ class PdfToolsPage(QWidget):
         self.pb.setVisible(True)
         self.pb.setRange(0, len(self.panel.files))
         self.btn_go.setEnabled(False)
+        self.btn_cancel.setVisible(True)
+        self.btn_cancel.setEnabled(True)
         self.worker = BatchWorker([str(p) for p in self.panel.files], one, self)
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
-                                                         self.status.setText(f"[{i}/{n}] {name}")))
+                                                         self.status.setText(f"[{i}/{n}] {name}"),
+                                                         feedback.busy(self, f"正在处理 [{i}/{n}] {name}", i, n)))
         self.worker.done.connect(self._done)
         self.worker.failed.connect(lambda m: QMessageBox.warning(self, "处理失败", friendly(m, "处理 PDF")))
         self.worker.start()
 
+    def cancel(self):
+        if self.worker and self.worker.isRunning() and hasattr(self.worker, "cancel"):
+            self.worker.cancel()
+            self.btn_cancel.setEnabled(False)
+            self.status.setText("正在取消，做完当前这份就停…")
+
     def _done(self, ok, bad):
         self.pb.setValue(self.pb.maximum())
         self.btn_go.setEnabled(True)
+        self.btn_cancel.setVisible(False)
         self.status.setText(f"处理 {ok} 份" + (f"，失败 {len(bad)} 份" if bad else ""))
         if bad:
-            QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]))
-        else:
-            QMessageBox.information(self, "完成", f"好了 {ok} 份，在：{self.out.text()}")
+            QMessageBox.warning(self, "部分失败", "\n".join(bad[:8]) + "\n\n已成功的文件不受影响，可重试失败的。")
+        feedback.notify(self, f"好了 {ok} 份，在：{self.out.text()}", folder=self.out.text(), ms=8000)

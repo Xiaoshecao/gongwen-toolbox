@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
 from ui.controls import DpiPicker
-from ui.filepanel import make_droppable
+from ui.filepanel import _EmptyList, make_droppable
 from PySide6.QtWidgets import (QCheckBox, QInputDialog, QComboBox, QFileDialog, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QProgressBar,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QCheckBox, QInputDialog, QComboBox, QFileDialog, 
 from gwtyper.core import formats as fmt
 from gwtyper.core import sysenv
 from gwtyper.core.convert import Options, convert
+from ui import feedback
 from ui.strings import confirm, friendly
 
 
@@ -113,7 +114,7 @@ class ConvertPage(QWidget):
         h = QLabel("要转换的文件")
         h.setObjectName("H2")
         lv.addWidget(h)
-        self.list = QListWidget()
+        self.list = _EmptyList("这里还没有文件\n点右上「添加文件…」，或把文件直接拖进来")
         make_droppable(self.list, lambda paths: self._add([Path(p) for p in paths]))
         lv.addWidget(self.list, 1)
         self.lbl_cnt = QLabel("0 个文件")
@@ -231,7 +232,7 @@ class ConvertPage(QWidget):
         self.combo.blockSignals(True)
         self.combo.clear()
         if not self.files:
-            self.combo.addItem("先添加文件", None)
+            self.combo.addItem("先添加文件（加完才能选要转成什么）", None)
             self.combo.setEnabled(False)
         else:
             self.combo.setEnabled(True)
@@ -266,7 +267,7 @@ class ConvertPage(QWidget):
         key = self.combo.currentData()
         out = self.out_edit.text().strip()
         if not key or not out:
-            QMessageBox.information(self, "还差一点", "先选目标格式和保存位置。")
+            feedback.notify(self, "先选要转成什么格式，再选保存位置。")
             return
         opt = Options(dpi=self.dpi.value())
         if key == "PDF" and self.chk_merge.isChecked():
@@ -290,7 +291,8 @@ class ConvertPage(QWidget):
         self.lbl_status.setText("正在转换…")
         self.worker = ConvertWorker([str(p) for p in self.files], key, out, opt, self)
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
-                                                        self.lbl_status.setText(f"[{i}/{n}] {name}")))
+                                                        self.lbl_status.setText(f"[{i}/{n}] {name}"),
+                                                        feedback.busy(self, f"正在转换 [{i}/{n}] {name}", i, n)))
         self.worker.one_failed.connect(lambda f, msg: self._fail(f, msg))
         self.worker.finished_all.connect(self._done)
         self._fails: list[str] = []
@@ -311,5 +313,7 @@ class ConvertPage(QWidget):
         self.btn_cancel.setVisible(False)
         lock = f"完成 {ok} 个" + (f"，失败 {bad} 个" if bad else "")
         self.lbl_status.setText(lock)
+        feedback.notify(self, lock + f"，在：{self.out_edit.text()}",
+                        folder=self.out_edit.text(), ms=8000)
         if bad:
-            QMessageBox.warning(self, "部分失败", "\n".join(self._fails[:8]))
+            QMessageBox.warning(self, "部分失败", "\n".join(self._fails[:8]) + "\n\n成功的文件已保存，可重试失败的。")

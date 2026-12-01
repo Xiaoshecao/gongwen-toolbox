@@ -14,6 +14,7 @@ from gwtyper.core import convert as cv
 from gwtyper.core import pdf_engine as pe
 from gwtyper.core import sysenv
 
+from ui import feedback
 from ui.filepanel import FilePanel, accept_suffix, hint, make_droppable
 from ui.strings import confirm, friendly
 
@@ -46,12 +47,19 @@ class MergeWorker(QThread):
     def __init__(self, files, out, bookmarks=True, parent=None):
         super().__init__(parent)
         self.files, self.out, self.bookmarks = files, out, bookmarks
+        self._cancel = False
+
+    def cancel(self):
+        self._cancel = True
 
     def run(self):
         try:
+            def _p(msg):
+                if self._cancel:
+                    raise RuntimeError("已取消")
+                self.progress.emit(str(msg))
             made = cv.merge_many(
-                self.files, self.out, bookmarks=self.bookmarks,
-                progress=lambda msg: self.progress.emit(str(msg)))
+                self.files, self.out, bookmarks=self.bookmarks, progress=_p)
             self.done.emit(made[0] if made else self.out)
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(str(exc))
@@ -118,6 +126,9 @@ class SplitMergePage(QWidget):
         self.btn_merge = QPushButton("合并并导出 PDF")
         self.btn_merge.setObjectName("Primary")
         ll.addWidget(self.btn_merge)
+        self.btn_merge_cancel = QPushButton("取消合并")
+        self.btn_merge_cancel.setVisible(False)
+        ll.addWidget(self.btn_merge_cancel)
         self._left = left
         root.addWidget(left, 1)
 
@@ -160,6 +171,9 @@ class SplitMergePage(QWidget):
         self.split_status.setObjectName("Hint")
         self.split_status.setWordWrap(True)
         rl.addWidget(self.split_status)
+        self.split_pb = QProgressBar()
+        self.split_pb.setVisible(False)
+        rl.addWidget(self.split_pb)
         self.btn_split = QPushButton("开始拆分")
         self.btn_split.setObjectName("Primary")
         rl.addWidget(self.btn_split)
@@ -168,6 +182,7 @@ class SplitMergePage(QWidget):
 
         # 信号
         self.btn_merge.clicked.connect(self.run_merge)
+        self.btn_merge_cancel.clicked.connect(self.cancel_merge)
         self.btn_split.clicked.connect(self.run_split)
         self.btn_browse.clicked.connect(self.pick_out)
         self.mode.currentIndexChanged.connect(self._sync_mode)
@@ -195,7 +210,7 @@ class SplitMergePage(QWidget):
             return
         files = [str(p) for p in self.merge_panel.files]
         if len(files) < 2:
-            QMessageBox.information(self, "还差一点", "至少放两份文件进来再合并。")
+            feedback.notify(self, "至少放两份文件进来再合并。")
             return
         name = self.merge_name.text().strip() or "合并结果"
         out = str(Path(sysenv.export_dir()) / (name if name.lower().endswith(".pdf") else name + ".pdf"))
@@ -204,23 +219,34 @@ class SplitMergePage(QWidget):
         self.merge_pb.setVisible(True)
         self.merge_pb.setRange(0, 0)
         self.btn_merge.setEnabled(False)
+        self.btn_merge_cancel.setVisible(True)
+        self.btn_merge_cancel.setEnabled(True)
         self.merge_status.setText("正在合并…")
         self.worker = MergeWorker(files, out, self.chk_book.isChecked(), self)
-        self.worker.progress.connect(self.merge_status.setText)
+        self.worker.progress.connect(lambda m: (self.merge_status.setText(m),
+                                                feedback.busy(self, "正在合并：" + m)))
         self.worker.done.connect(self._merge_done)
         self.worker.failed.connect(self._merge_fail)
         self.worker.start()
 
+    def cancel_merge(self):
+        if self.worker and self.worker.isRunning() and hasattr(self.worker, "cancel"):
+            self.worker.cancel()
+            self.btn_merge_cancel.setEnabled(False)
+            self.merge_status.setText("正在取消…")
+
     def _merge_done(self, path):
         self.merge_pb.setVisible(False)
         self.btn_merge.setEnabled(True)
+        self.btn_merge_cancel.setVisible(False)
         self.merge_status.setText(f"已生成：{path}")
-        QMessageBox.information(self, "合并完成", f"生成好了：\n{path}")
+        feedback.notify(self, f"合并好了：{path}", folder=str(Path(path).parent), ms=8000)
 
     def _merge_fail(self, msg):
         self.merge_pb.setVisible(False)
         self.btn_merge.setEnabled(True)
-        self.merge_status.setText("失败：" + msg)
+        self.btn_merge_cancel.setVisible(False)
+        self.merge_status.setText("失败：" + friendly(msg, "合并 PDF"))
         QMessageBox.warning(self, "合并失败", friendly(msg, "合并 PDF"))
 
     def run_split(self):
@@ -228,15 +254,18 @@ class SplitMergePage(QWidget):
             return
         files = self.split_panel.files
         if not files:
-            QMessageBox.information(self, "还差一点", "先放一个 PDF 进来。")
+            feedback.notify(self, "先拖一个 PDF 进来，再点「开始拆分」。")
             return
         out = self.out_edit.text().strip()
         if not out:
-            QMessageBox.information(self, "还差一点", "选一下保存位置。")
+            feedback.notify(self, "先选一下保存位置。")
             return
         Path(out).mkdir(parents=True, exist_ok=True)
         self.btn_split.setEnabled(False)
+        self.split_pb.setVisible(True)
+        self.split_pb.setRange(0, 0)
         self.split_status.setText("正在拆分…")
+        feedback.busy(self, "正在拆分…")
         self.worker = SplitWorker(str(files[0]), out, self.mode.currentData(),
                                   self.spin_every.value(), self.ed_pages.text().strip(), self)
         self.worker.done.connect(self._split_done)
@@ -245,10 +274,13 @@ class SplitMergePage(QWidget):
 
     def _split_done(self, msg):
         self.btn_split.setEnabled(True)
+        self.split_pb.setVisible(False)
         self.split_status.setText(msg + "，已放到 " + self.out_edit.text())
-        QMessageBox.information(self, "拆分完成", msg + f"\n\n位置：{self.out_edit.text()}")
+        feedback.notify(self, msg + "，已放到：" + self.out_edit.text(),
+                        folder=self.out_edit.text(), ms=8000)
 
     def _split_fail(self, msg):
         self.btn_split.setEnabled(True)
-        self.split_status.setText("失败：" + msg)
+        self.split_pb.setVisible(False)
+        self.split_status.setText("失败：" + friendly(msg, "拆分 PDF"))
         QMessageBox.warning(self, "拆分失败", friendly(msg, "拆分 PDF"))

@@ -72,7 +72,8 @@ class Sidebar(QFrame):
         for group, names in spec:
             label = None
             buttons: list[QPushButton] = []
-            if group:
+            if group and len(names) > 1:
+                # 单个页面的分组不再重复打标题，避免「公文排版」在侧栏出现两次
                 label = QLabel(group)
                 label.setObjectName("NavGroup")
                 lay.addWidget(label)

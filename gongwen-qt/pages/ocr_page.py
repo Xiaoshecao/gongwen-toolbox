@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
-from ui.filepanel import make_droppable
+from ui.filepanel import _EmptyList, make_droppable
 from ui.controls import DpiPicker
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -18,13 +18,14 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
 
 from gwtyper.core import ocr_text as ocr
 from gwtyper.core import sysenv
-from ui.strings import confirm, friendly, term
+from ui import feedback
+from ui.strings import confirm, friendly
 
 MODES = [
     ("txt", "纯文字（.txt）", ".txt"),
-    ("docx_layout", term("Word（按原版式，不逐句改）"), ".docx"),
+    ("docx_layout", "Word（版面照原样，不能改结构）", ".docx"),
     ("docx_text", "Word（一段一行，可以改字）", ".docx"),
-    ("double", term("双层 PDF（能看也能搜）"), ".pdf"),
+    ("double", "可搜索 PDF（文字能复制）", ".pdf"),
 ]
 EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".pdf",
        ".docx", ".doc", ".wps", ".xlsx", ".pptx"}
@@ -58,7 +59,7 @@ class OcrWorker(QThread):
             self.progress.emit(i, n, Path(f).name)
             try:
                 stem = Path(f).stem
-                if self.mode in ("txt", "docx_layout", "docx_text"):
+                if self.mode in ("txt", "docx_text"):
                     res = ocr.recognize(f, dpi=self.dpi)
                     self.one.emit(f, self.mode, res)
                 elif self.mode == "docx_layout":
@@ -165,7 +166,7 @@ class OcrPage(QWidget):
         h = QLabel("要识别的文件")
         h.setObjectName("H2")
         lv.addWidget(h)
-        self.list = QListWidget()
+        self.list = _EmptyList("这里还没有图片\n点右上「添加图片…」，或把图片直接拖进来")
         make_droppable(self.list, lambda paths: [self._add(Path(p)) for p in paths])
         lv.addWidget(self.list, 1)
         self.lbl_cnt = QLabel("0 个文件")
@@ -202,7 +203,7 @@ class OcrPage(QWidget):
         rv.addLayout(row2)
 
         row3 = QHBoxLayout()
-        row3.addWidget(QLabel(term("识别精度")))
+        row3.addWidget(QLabel("识别清晰度（越高越慢）"))
         self.dpi = DpiPicker(200, 120, 400)
         row3.addWidget(self.dpi)
         row3.addStretch(1)
@@ -288,7 +289,7 @@ class OcrPage(QWidget):
         mode = self.mode.currentData()
         out = self.out.text().strip()
         if not out:
-            QMessageBox.information(self, "还差一点", "先选保存位置。")
+            feedback.notify(self, "先选保存位置，再点「开始识别」。")
             return
         Path(out).mkdir(parents=True, exist_ok=True)
         self.pb.setVisible(True)
@@ -302,7 +303,8 @@ class OcrPage(QWidget):
         self._fails: list[str] = []
         self.worker = OcrWorker([str(p) for p in self.files], mode, self.dpi.value(), out, self)
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
-                                                        self.status.setText(f"[{i}/{n}] {name}")))
+                                                        self.status.setText(f"[{i}/{n}] {name}"),
+                                                        feedback.busy(self, f"正在识别 [{i}/{n}] {name}", i, n)))
         self.worker.one.connect(self._collect)
         self.worker.one_failed.connect(lambda f, m: self._fails.append(f"{Path(f).name}：{friendly(m, '识别')}"))
         self.worker.finished_all.connect(lambda ok, bad: self._review(out))
@@ -347,6 +349,6 @@ class OcrPage(QWidget):
             msg += f"，失败 {len(self._fails)} 个"
         self.status.setText(msg)
         if self._fails:
-            QMessageBox.warning(self, "部分失败", "\n".join(self._fails[:8]))
-        else:
-            QMessageBox.information(self, "完成", f"{msg}。\n文件在：{out_dir}")
+            QMessageBox.warning(self, "部分失败",
+                                "\n".join(self._fails[:8]) + "\n\n已完成的文件不受影响，可重试失败的。")
+        feedback.notify(self, f"{msg}，文件在：{out_dir}", folder=out_dir, ms=8000)
