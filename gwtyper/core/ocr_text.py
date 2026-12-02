@@ -64,7 +64,8 @@ def _pages_of(src: str | Path, dpi: int = 200, progress=None,
         w_px, h_px = ocrmod._image_px(src)
         items = ocrmod._ocr_items(str(src), 72)
         pages.append({"width": float(w_px or 595),
-                      "height": float(h_px or 842), "items": items})
+                      "height": float(h_px or 842), "items": items,
+                      "png": str(src)})
         return pages
 
     # PDF / Office：先统一成 PDF
@@ -93,7 +94,8 @@ def _pages_of(src: str | Path, dpi: int = 200, progress=None,
             pix.save(str(png))
             items = ocrmod._ocr_items(str(png), dpi)
             pages.append({"width": page.rect.width,
-                          "height": page.rect.height, "items": items})
+                          "height": page.rect.height, "items": items,
+                          "png": str(png)})
     finally:
         doc.close()
     return pages

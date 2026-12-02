@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
                                QPlainTextEdit, QProgressBar, QPushButton,
                                QSpinBox, QVBoxLayout, QWidget)
 
+from gwtyper.core import ocr_table
 from gwtyper.core import ocr_text as ocr
 from gwtyper.core import sysenv
 from ui import feedback
@@ -25,6 +26,7 @@ MODES = [
     ("txt", "纯文字（.txt）", ".txt"),
     ("docx_layout", "Word（版面照原样，不能改结构）", ".docx"),
     ("docx_text", "Word（一段一行，可以改字）", ".docx"),
+    ("xlsx", "Excel 表格（.xlsx）", ".xlsx"),
     ("double", "可搜索 PDF（文字能复制）", ".pdf"),
 ]
 EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".pdf",
@@ -66,6 +68,10 @@ class OcrWorker(QThread):
                     out = str(Path(self.out_dir) / f"{stem}.docx")
                     res = ocr.to_docx(f, out, dpi=self.dpi)
                     self.one.emit(f, "docx_layout_done", res)
+                elif self.mode == "xlsx":
+                    out = str(Path(self.out_dir) / f"{stem}.xlsx")
+                    res = ocr_table.to_xlsx(f, out, dpi=self.dpi)
+                    self.one.emit(f, "xlsx_done", res)
                 elif self.mode == "double":
                     out = str(Path(self.out_dir) / _double_pdf_name(stem))
                     res = ocr.to_pdf_double(f, out, dpi=self.dpi)
@@ -273,6 +279,7 @@ class OcrPage(QWidget):
             "txt": "只出文字，一段一行，方便再粘到别处。",
             "docx_layout": "按原来的版面排成 Word（字号、居中、缩进按位置估），可能需人工微调；这一种不弹改字窗。",
             "docx_text": "只保留文字，一段一行，统一仿宋三号；保存前可以改字。",
+            "xlsx": "按表格线还原成 Excel：行列、合并单元格、细边框尽量照原样；没有表格线就按文字位置聚类，可能需要微调。",
             "double": "先认字 → 你核对修改 → 合成可搜索 PDF：下层原图、上层你改过的文字，文字能复制。",
         }
         self.lbl_tip.setText(tips.get(key, ""))
@@ -301,6 +308,7 @@ class OcrPage(QWidget):
         self.status.setText("正在识别…")
         self._queue.clear()
         self._fails: list[str] = []
+        self._notes: list[str] = []
         self.worker = OcrWorker([str(p) for p in self.files], mode, self.dpi.value(), out, self)
         self.worker.progress.connect(lambda i, n, name: (self.pb.setValue(i - 1),
                                                         self.status.setText(f"[{i}/{n}] {name}"),
@@ -330,6 +338,16 @@ class OcrPage(QWidget):
             if mode in ("double", "docx_layout_done"):
                 saved += 1
                 continue
+            if mode == "xlsx_done":
+                saved += 1
+                info = (f"{Path(src).name}：{res.get('rows', 0)} 行 / "
+                        f"{res.get('cols') or 1} 列 / {res.get('chars', 0)} 字")
+                if res.get("merged"):
+                    info += f" / {res['merged']} 处合并"
+                if res.get("degraded"):
+                    info += "（没认出表格，按单列排）"
+                self._notes.append(info)
+                continue
             text = res.get("text", "")
             ext_label = "文本" if mode == "txt" else "Word"
             dlg = EditDialog(Path(src).name, text, ext_label, i, total, self)
@@ -348,6 +366,8 @@ class OcrPage(QWidget):
         if self._fails:
             msg += f"，失败 {len(self._fails)} 个"
         self.status.setText(msg)
+        if self._notes:
+            QMessageBox.information(self, "表格已导出", "\n".join(self._notes))
         if self._fails:
             QMessageBox.warning(self, "部分失败",
                                 "\n".join(self._fails[:8]) + "\n\n已完成的文件不受影响，可重试失败的。")

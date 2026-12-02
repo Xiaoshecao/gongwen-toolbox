@@ -5,6 +5,7 @@
     python -m gwtyper format 文件.docx -p gb9704      # 排版另存副本
     python -m gwtyper header 文件.docx --org ××局文件  # 套红（生成版头区）
     python -m gwtyper learn  参照件.docx -o rules/x.yaml
+    python -m gwtyper ocr    扫描件.pdf -m xlsx      # 表格还原成 Excel
 """
 from __future__ import annotations
 
@@ -272,6 +273,16 @@ def main(argv: list[str] | None = None) -> int:
                     help="已含红头也强行重画（默认跳过，避免重复插入）")
     hd.add_argument("-v", "--verbose", action="store_true", help="出错时打印完整堆栈")
 
+    oc = sub.add_parser("ocr", help="从扫描件/图片/PDF 抠出文字或表格（转 Excel）")
+    oc.add_argument("paths", nargs="+", help="图片、扫描件 PDF、Word/Excel/PPT 都行")
+    oc.add_argument("-o", "--out", default=".",
+                    help="输出目录（缺省当前目录；表格模式会生成同名 .xlsx）")
+    oc.add_argument("-m", "--mode", default="xlsx",
+                    choices=["xlsx", "txt"],
+                    help="xlsx=按表格线还原成 Excel（缺省）；txt=纯文字")
+    oc.add_argument("--dpi", type=int, default=200, help="渲染精度，默认 200")
+    oc.add_argument("-v", "--verbose", action="store_true", help="出错时打印完整堆栈")
+
     d = sub.add_parser("doctor", help="自检：看各引擎是否可用")
 
     dl = sub.add_parser("double", help="做双层 PDF（图像层 + 可搜索文字层）")
@@ -286,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     return {"check": cmd_check, "format": cmd_format, "learn": cmd_learn,
             "pdf": cmd_pdf, "doctor": cmd_doctor, "header": cmd_header,
-            "double": cmd_double}[args.cmd](args)
+            "double": cmd_double, "ocr": cmd_ocr}[args.cmd](args)
 
 
 def cmd_header(args) -> int:
@@ -353,6 +364,48 @@ def cmd_double(args) -> int:
     if after.exists():
         print(f"  体积 {after.stat().st_size/1024:.0f} KB")
     return 0
+
+
+def cmd_ocr(args) -> int:
+    """命令行 OCR：表格模式还原成 .xlsx，文字模式另存 .txt。"""
+    from . import ocr_table
+
+    out_dir = Path(args.out)
+    if not out_dir.is_dir():
+        out_dir.mkdir(parents=True, exist_ok=True)
+    rc = 0
+    for one in args.paths:
+        src = Path(one)
+        if not src.is_file():
+            print(f"!! {one}：文件不存在")
+            rc |= 1
+            continue
+        try:
+            if args.mode == "xlsx":
+                dst = out_dir / f"{src.stem}.xlsx"
+                st = ocr_table.to_xlsx(src, dst, dpi=args.dpi)
+                note = "（表格线识别）" if st.get("line_pages") else "（按文字位置聚类）"
+                warn = "，注意：没识别到表格，已按单列排" if st.get("degraded") else ""
+                print(f"已生成：{st['out']}{note}")
+                print(f"  {st['pages']} 页 / {st['rows']} 行 / "
+                      f"{st.get('cols') or 1} 列 / {st['chars']} 字{warn}")
+            else:
+                from . import ocr_text
+
+                dst = out_dir / f"{src.stem}.txt"
+                st = ocr_text.to_text(src, dst, dpi=args.dpi)
+                print(f"已生成：{st['out']}")
+                print(f"  {st['pages']} 页 / {st['chars']} 字")
+        except Exception as exc:  # noqa: BLE001
+            rc |= 2
+            print(f"!! {src.name} 识别失败：{type(exc).__name__}: {exc}"
+                  + ("" if getattr(args, "verbose", False)
+                     else "（加 -v 看详细堆栈）"))
+            if getattr(args, "verbose", False):
+                import traceback
+
+                traceback.print_exc()
+    return rc
 
 
 def cmd_doctor(args) -> int:
