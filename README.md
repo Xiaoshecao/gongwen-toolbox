@@ -3,7 +3,7 @@
 面向基层办公的中文公文处理桌面工具：**公文排版体检、格式转换、OCR 识别、办公小工具、PDF 工具、材料台账**。
 规则基准为 **GB/T 9704**（党政机关公文格式），所有参数都可自定义替换。
 
-- 运行平台：Windows 10/11、Linux（x86_64、ARM64／麒麟 V10）
+- 运行平台：Windows 10 1809+ / 11，x64；Linux（x86_64、ARM64／麒麟 V10）
 - 语言：Python 3（打包版自带运行时，用户无需安装 Python；常规 docx/pdf 转换无需 Office，旧 .doc 等格式需 WPS/Office 或 LibreOffice）
 - 界面：**4.0 起为 PySide6（Qt）**；3.x 为 tkinter（源码保留在 `gwtyper/`，核心功能相同；表格排版、文档合并/拆分等为 4.x 新增界面）
 - 当前版本：**4.6**（源码版本，见 `gongwen-qt/VERSION`；安装包以 [Releases](https://github.com/Xiaoshecao/gongwen-toolbox/releases) 页为准）
