@@ -444,9 +444,11 @@ def _write_sheet(ws, rows: list[list[dict]], widths: list[float], ncols: int,
                 chars += len(text)
             ci += span
 
-    used_rows = max(ws.max_row, len(rows))
+    # 边框只画在表格区域：表格外的标题行不该带表格线
+    t_start = offset + 1
+    used_rows = max(ws.max_row, t_start + len(rows) - 1)
     used_cols = max(ncols, ws.max_column)
-    for r in range(1, used_rows + 1):
+    for r in range(t_start, used_rows + 1):
         for c in range(1, used_cols + 1):
             ws.cell(row=r, column=c).border = box
 
