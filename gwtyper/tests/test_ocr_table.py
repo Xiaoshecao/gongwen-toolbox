@@ -272,6 +272,33 @@ def test_merged_title_spanning_columns(tmp_path):
     assert grid[2][:3] == ["张三", "党政办", "主任"]
 
 
+def test_chinese_path_keeps_table_lines(merged_table, tmp_path):
+    """中文目录 + 中文文件名下表格线通路必须仍然有效（Windows cv2.imread 会读不到）。
+
+    OpenCV 在 Windows 上走 GBK 文件名接口，`cv2.imread("中文目录/合并表.png")`
+    直接返回 None：表格线检测静默失效、退回几何聚类，行列数和合并单元格全丢，
+    而且不报警。要在字节层读图（np.fromfile + cv2.imdecode）才不受路径编码影响。
+    """
+    import shutil
+
+    from gwtyper.core import ocr_table
+
+    cn_dir = tmp_path / "含中文 的目录"
+    cn_dir.mkdir()
+    cn_src = cn_dir / "合并表_中文名.png"
+    shutil.copyfile(merged_table, cn_src)
+
+    out = tmp_path / "cn.xlsx"
+    st = ocr_table.to_xlsx(cn_src, out)
+    assert st["line_pages"] >= 1, "中文路径下表格线通路失效了（退回了几何聚类）"
+    assert st["via"].startswith("表格线"), st["via"]
+    assert st["merged"] >= 1, "中文路径下合并单元格丢了"
+    grid, merged = _read(out)
+    assert "B1:C1" in merged, f"合并区不对：{merged}"
+    assert grid[0][1] == "项目"
+    assert grid[1][:4] == ["1", "差旅费", "交通", "1200"]
+
+
 def test_qt_mode_xlsx_is_offered():
     """Qt 版 OCR 页必须有「Excel 表格」这一项，否则用户用不上这个能力。"""
     pytest.importorskip("PySide6")

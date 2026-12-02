@@ -275,8 +275,10 @@ def main(argv: list[str] | None = None) -> int:
 
     oc = sub.add_parser("ocr", help="从扫描件/图片/PDF 抠出文字或表格（转 Excel）")
     oc.add_argument("paths", nargs="+", help="图片、扫描件 PDF、Word/Excel/PPT 都行")
-    oc.add_argument("-o", "--out", default=".",
-                    help="输出目录（缺省当前目录；表格模式会生成同名 .xlsx）")
+    oc.add_argument("-o", "-d", "--out", "--outdir", default=".", dest="out",
+                    metavar="目录",
+                    help="输出目录（注意是目录，不是文件名；缺省当前目录。"
+                         "表格模式生成同名 .xlsx，重名时自动加 (1)(2) 不覆盖）")
     oc.add_argument("-m", "--mode", default="xlsx",
                     choices=["xlsx", "txt"],
                     help="xlsx=按表格线还原成 Excel（缺省）；txt=纯文字")
@@ -368,7 +370,7 @@ def cmd_double(args) -> int:
 
 def cmd_ocr(args) -> int:
     """命令行 OCR：表格模式还原成 .xlsx，文字模式另存 .txt。"""
-    from . import ocr_table
+    from . import naming, ocr_table
 
     out_dir = Path(args.out)
     if not out_dir.is_dir():
@@ -382,17 +384,22 @@ def cmd_ocr(args) -> int:
             continue
         try:
             if args.mode == "xlsx":
-                dst = out_dir / f"{src.stem}.xlsx"
+                dst = Path(naming.unique(out_dir / f"{src.stem}.xlsx"))
                 st = ocr_table.to_xlsx(src, dst, dpi=args.dpi)
                 note = "（表格线识别）" if st.get("line_pages") else "（按文字位置聚类）"
-                warn = "，注意：没识别到表格，已按单列排" if st.get("degraded") else ""
+                if st.get("degraded"):
+                    warn = "，注意：没识别到表格，已按单列排"
+                elif st.get("estimated_pages"):
+                    warn = "，注意：这份没找表格线，列和行是按文字位置估的，可能有偏差"
+                else:
+                    warn = ""
                 print(f"已生成：{st['out']}{note}")
                 print(f"  {st['pages']} 页 / {st['rows']} 行 / "
                       f"{st.get('cols') or 1} 列 / {st['chars']} 字{warn}")
             else:
                 from . import ocr_text
 
-                dst = out_dir / f"{src.stem}.txt"
+                dst = Path(naming.unique(out_dir / f"{src.stem}.txt"))
                 st = ocr_text.to_text(src, dst, dpi=args.dpi)
                 print(f"已生成：{st['out']}")
                 print(f"  {st['pages']} 页 / {st['chars']} 字")

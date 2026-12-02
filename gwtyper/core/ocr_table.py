@@ -50,8 +50,16 @@ def _detect_lines(png: str | Path) -> dict | None:
         log.debug("没有 cv2，跳过表格线检测：%s", exc)
         return None
 
-    img = cv2.imread(str(png))
+    # Windows 下 cv2.imread 走 GBK 文件名接口，中文路径/中文文件名会直接返回 None，
+    # 于是整个「表格线」通路静默失效、退化成几何聚类（行列和合并单元格都会失真）。
+    # 用 imdecode + np.fromfile 读字节，绕开 OpenCV 的文件名编码问题。
+    try:
+        img = cv2.imdecode(np.fromfile(str(png), dtype=np.uint8), cv2.IMREAD_COLOR)
+    except (OSError, ValueError) as exc:
+        log.debug("读图失败，跳过表格线检测：%s（%s）", png, exc)
+        return None
     if img is None:
+        log.debug("读图失败（imdecode 返回空），跳过表格线检测：%s", png)
         return None
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     # 二值化：线是黑的，文字也是黑的，靠「细长」把线和字分开
@@ -645,6 +653,7 @@ def to_xlsx(src: str | Path, out: str | Path, dpi: int = 200,
         degraded_pages = 0
         merged_total = 0
         line_pages = 0
+        estimated_pages = 0
 
         for pi, pg in enumerate(pages, start=1):
             rows = ocrtext._group_lines(pg.get("items") or [])
@@ -678,6 +687,14 @@ def to_xlsx(src: str | Path, out: str | Path, dpi: int = 200,
             # ④ 没线（扫描件/拍照/无线框表）退回 OCR 框几何聚类
             if grid is None:
                 grid = page_grid(pg.get("items") or [])
+                estimated_pages += 1
+                # 没有表格线时「这一格横跨几列」只能按字宽猜，写进 Excel 就是假合并
+                # （实测一张无线框的单据会被猜出 A4:B4 这种不存在的合并）。宁可
+                # 老老实实一格一字，也不凭空造合并，所以这里把跨列全部抹平。
+                for _row in grid["rows"]:
+                    for _cell in _row:
+                        _cell["span"] = 1
+                        _cell["rowspan"] = 1
             elif grid.get("via") == "表格线":
                 line_pages += 1
             merged_total += int(grid.get("merged") or 0)
@@ -711,6 +728,7 @@ def to_xlsx(src: str | Path, out: str | Path, dpi: int = 200,
                 "cols": ncols_max, "out": str(out), "via": via,
                 "line_pages": line_pages, "merged": merged_total,
                 "degraded": degraded_pages > 0,
-                "degraded_pages": degraded_pages}
+                "degraded_pages": degraded_pages,
+                "estimated_pages": estimated_pages}
     finally:
         ocrmod._cleanup(tmpdir)
