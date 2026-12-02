@@ -15,6 +15,37 @@ features:
   header_rule: true        # 红头分隔线
   end_mark: false
 
+# 红头（套红）外观：python -m gwtyper header 用它画版头区，代码里不写死
+header:
+  org_mark:                # 发文机关标志（版头）
+    text: ""               # 留空则由 --org 传入，不给就不画
+    font: 方正小标宋简体
+    size_pt: 22
+    color: FF0000          # 套红：机关标志是红的
+    align: center
+    line_pt: 36
+  doc_no:                  # 发文字号
+    text: ""
+    font: 仿宋_GB2312
+    size_pt: 16
+    color: "000000"
+    align: center
+    line_pt: 28
+  rule:                    # 红色分隔横线
+    enabled: true
+    color: FF0000
+    width_eighths_pt: 12   # 1/8 磅为单位的线宽，12 ≈ 1.5 磅
+    space_before_pt: 6
+    space_after_pt: 12
+  tail:                    # 落款区：成文日期与印章位置
+    enabled: true
+    issuer_font: 仿宋_GB2312
+    date_font: 仿宋_GB2312
+    date_size_pt: 16
+    seal_text: （印）
+    seal_color: "808080"
+    seal_size_pt: 12
+
 table:                     # 表格内文字（GB/T 9704 未硬性规定，按惯例小一号）
   font: 仿宋_GB2312
   size_pt: 14

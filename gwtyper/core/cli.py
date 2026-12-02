@@ -3,6 +3,7 @@
 
     python -m gwtyper check  文件.docx -p gb9704      # 只读体检
     python -m gwtyper format 文件.docx -p gb9704      # 排版另存副本
+    python -m gwtyper header 文件.docx --org ××局文件  # 套红（生成版头区）
     python -m gwtyper learn  参照件.docx -o rules/x.yaml
 """
 from __future__ import annotations
@@ -255,6 +256,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--landscape", action="store_true", help="统一横版")
     p.add_argument("--margin", type=float, default=0.0, help="四周留白（毫米）")
 
+    hd = sub.add_parser("header", help="给已有正文的稿子套红（生成版头区，另存副本）")
+    hd.add_argument("src", help="源 docx（会另存为 <原名>-套红.docx，不改原文件）")
+    hd.add_argument("-o", "--out", help="输出路径（缺省 <原名>-套红.docx）")
+    hd.add_argument("-p", "--profile", default="gb9704",
+                    help="决定字号/字体/颜色的规则集（默认 gb9704）")
+    hd.add_argument("--org", help="发文机关标志，如「××市人民政府文件」")
+    hd.add_argument("--doc-no", dest="doc_no", help="发文字号，如「×政发〔2026〕5号」")
+    hd.add_argument("--issuer", help="落款单位")
+    hd.add_argument("--date", dest="day", help="成文日期（缺省今天）")
+    hd.add_argument("--org-size", type=float, help="机关标志字号，覆盖规则集里的值")
+    hd.add_argument("--no-line", action="store_true", help="不画红色分隔线")
+    hd.add_argument("--no-tail", action="store_true", help="不补成文日期与印章位置")
+    hd.add_argument("--force", action="store_true",
+                    help="已含红头也强行重画（默认跳过，避免重复插入）")
+    hd.add_argument("-v", "--verbose", action="store_true", help="出错时打印完整堆栈")
+
     d = sub.add_parser("doctor", help="自检：看各引擎是否可用")
 
     dl = sub.add_parser("double", help="做双层 PDF（图像层 + 可搜索文字层）")
@@ -268,8 +285,49 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n可用规则集：{names}")
         return 0
     return {"check": cmd_check, "format": cmd_format, "learn": cmd_learn,
-            "pdf": cmd_pdf, "doctor": cmd_doctor,
+            "pdf": cmd_pdf, "doctor": cmd_doctor, "header": cmd_header,
             "double": cmd_double}[args.cmd](args)
+
+
+def cmd_header(args) -> int:
+    """命令行套红：给已有正文的稿子补版头区，另存副本。"""
+    from . import header as headermod
+
+    src = Path(args.src)
+    try:
+        prof = rulesmod.load(args.profile)
+    except Exception as exc:  # noqa: BLE001
+        print(f"!! 规则集加载失败：{type(exc).__name__}: {exc}")
+        return 2
+
+    try:
+        st = headermod.apply(
+            src, args.out, prof,
+            org=args.org, doc_no=args.doc_no, issuer=args.issuer,
+            day=args.day, line=(False if args.no_line else None),
+            tail=(False if args.no_tail else None), force=args.force,
+            org_size=args.org_size)
+    except Exception as exc:  # noqa: BLE001
+        print(f"!! {src.name} 套红失败：{type(exc).__name__}: {exc}"
+              + ("" if args.verbose else "（加 -v 看详细堆栈）"))
+        if args.verbose:
+            import traceback
+            traceback.print_exc()
+        return 2
+
+    if st.get("skipped"):
+        print(f"跳过：{st.get('reason')}")
+        return 0
+    if not st.get("path"):
+        print(f"!! {src.name}：{st.get('reason')}")
+        return 1
+
+    print(f"已套红：{st['path']}")
+    print(f"  生成：{'、'.join(st.get('elements') or []) or '（无）'}")
+    if st.get("tail_skipped"):
+        print(f"  注意：{st['tail_skipped']}")
+    print(f"  规则集：{prof.get('name', args.profile)}")
+    return 0
 
 
 def cmd_double(args) -> int:
