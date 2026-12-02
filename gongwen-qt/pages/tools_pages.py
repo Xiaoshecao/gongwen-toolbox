@@ -3,23 +3,26 @@
 from __future__ import annotations
 
 import csv
+import logging
 import re
 from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout,
-                               QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton,
-                               QSpinBox, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog,
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QMessageBox, QPlainTextEdit, QProgressBar,
+                               QPushButton, QSpinBox, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
-from gwtyper.core import scanim, sysenv
+from gwtyper.core import scanim, sysenv, villages
 from gwtyper.core import pdf_engine
 from gwtyper.core.formdoc import write_table_docx as _write_table_docx
 from ui.filepanel import FilePanel, accept_suffix, card, hint
-from ui import feedback
+from ui import feedback, roster_picker
 from ui.strings import confirm, friendly, term
+
+_log = logging.getLogger("gongwen.qt.pages.tools")
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
 DOC_EXT = {".docx", ".doc", ".wps", ".rtf", ".pdf", ".txt", ".md", ".xlsx", ".pptx"}
@@ -442,7 +445,18 @@ class FormPage(QWidget):
         grid.addWidget(QLabel("日期"), 3, 0)
         grid.addWidget(self.day, 3, 1)
         ll.addLayout(grid)
-        ll.addWidget(hint("名单一行一个：姓名、单位、职务，可以用顿号或逗号分开"))
+
+        src_row = QHBoxLayout()
+        src_row.addWidget(QLabel("名单来源"))
+        self.source = QComboBox()
+        self.source.setMinimumWidth(190)
+        src_row.addWidget(self.source, 1)
+        self.btn_pick = QPushButton("选择名单…")
+        src_row.addWidget(self.btn_pick)
+        ll.addLayout(src_row)
+
+        self.hint = hint("名单一行一个：姓名、单位、职务，可以用顿号或逗号分开")
+        ll.addWidget(self.hint)
         self.names = QPlainTextEdit()
         self.names.setPlaceholderText("张三、党政办、主任\n李四、财政所、所长")
         ll.addWidget(self.names, 1)
@@ -460,8 +474,10 @@ class FormPage(QWidget):
         body.addWidget(right, 2)
         root.addLayout(body, 1)
 
+        self.btn_pick.clicked.connect(self.pick_roster)
         self.btn_go.clicked.connect(self.build)
         self.kind.currentIndexChanged.connect(self._sync)
+        self.refresh_sources()
         self._sync()
 
     def _sync(self):
@@ -472,29 +488,99 @@ class FormPage(QWidget):
         else:
             self.title.setText("材 料 交 接 单")
             self.sub.setText("")
+        self.hint.setText("名单一行一个：姓名、单位、职务，用顿号或逗号分开"
+                          if k == "sign" else
+                          "名单一行一个：材料名称、份数、备注，用顿号或逗号分开")
         self._render()
 
-    def _parse_names(self):
-        out = []
-        for line in self.names.toPlainText().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            parts = [x for x in re.split(r"[、,，\t]", line) if x.strip()]
-            out.append(parts)
-        return out
+    # ------------------------------------------------------------ 名单来源
+    def showEvent(self, event):  # noqa: N802（Qt 的命名就是这样）
+        # 每次切到本页都重读常用名单，别人在「材料上交」页刚存的名单能马上选到
+        self.refresh_sources()
+        super().showEvent(event)
+
+    def refresh_sources(self):
+        """重建「名单来源」：手动输入 / 当前名单 / 每个常用名单各一项。"""
+        cur = self.source.currentData()
+        self.source.blockSignals(True)
+        self.source.clear()
+        self.source.addItem("手动输入", None)
+        self.source.addItem("当前名单（材料上交页）", "current")
+        try:
+            for name in villages.list_presets():
+                self.source.addItem(f"常用名单：{name}", ("preset", name))
+        except Exception as exc:  # noqa: BLE001
+            _log.debug("读取常用名单失败：%s", exc)
+        for i in range(self.source.count()):
+            if self.source.itemData(i) == cur:
+                self.source.setCurrentIndex(i)
+                break
+        self.source.blockSignals(False)
+
+    def _source_entries(self):
+        """按当前下拉取条目：返回 (条目列表, 来源说明)；读取失败返回 (None, "")。"""
+        data = self.source.currentData()
+        if data is None:
+            feedback.notify(self, "名单来源是「手动输入」：直接在下面一行一个写就行；"
+                                  "要用已保存名单，先在上面选一个。")
+            return None, ""
+        try:
+            if data == "current":
+                return villages.load_names(), "当前名单"
+            name = data[1]
+            return villages.load_preset(name), f"常用名单「{name}」"
+        except Exception as exc:  # noqa: BLE001
+            _log.exception("读取名单失败")
+            QMessageBox.warning(self, "读取名单失败", friendly(exc, "读取名单"))
+            return None, ""
+
+    def pick_roster(self):
+        """点「选择名单…」：取来源 → 弹选择框 → 回填。"""
+        entries, label = self._source_entries()
+        if entries is None:
+            return
+        if not entries:
+            msg = (f"{label}还是空的：先去「材料上交」页写名单、把常用名单存下来，"
+                   "再回来从这里选。")
+            self.status.setText(msg)
+            feedback.notify(self, msg, ms=8000)
+            return
+        dlg = roster_picker.RosterPickerDialog(
+            self, entries, kind=self.kind.currentData(), source_label=label)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.apply_roster(dlg.selected_entries(), label)
+
+    def apply_roster(self, entries, label: str = "") -> bool:
+        """把选中的条目一行一个回填到名单框；已有内容先确认覆盖。"""
+        entries = [str(e).strip() for e in (entries or []) if str(e).strip()]
+        if not entries:
+            feedback.notify(self, "没有选中任何条目，原名单没动。")
+            return False
+        if self.names.toPlainText().strip():
+            if not confirm(self, "覆盖名单",
+                           f"下面已经有名单了，用选中的 {len(entries)} 条替换掉？"):
+                return False
+        self.names.setPlainText("\n".join(entries))
+        self._render()
+        self.status.setText(f"已从{label or '名单'}填入 {len(entries)} 条")
+        feedback.notify(self, f"已填入 {len(entries)} 条，确认无误后点「生成 Word 表…」。",
+                        ms=8000)
+        return True
+
+    # ------------------------------------------------------------ 生成
+    def _raw_entries(self) -> list[str]:
+        return [ln.strip() for ln in self.names.toPlainText().splitlines() if ln.strip()]
 
     def _render(self):
         k = self.kind.currentData()
-        head = ["序号", "姓名", "单位", "职务", "签名"] if k == "sign" else ["序号", "材料名称", "份数", "备注"]
-        lines = [self.title.text(), self.sub.text(), self.day.text(), "  ".join(head)]
-        for i, parts in enumerate(self._parse_names(), 1):
-            lines.append(f"{i}  " + "  ".join(parts))
+        lines = [self.title.text(), self.sub.text(), self.day.text(),
+                 roster_picker.preview_text(k, self._raw_entries())]
         self.preview.setPlainText("\n".join(x for x in lines if x))
 
     def build(self):
-        rows = self._parse_names()
-        if not rows:
+        entries = self._raw_entries()
+        if not entries:
             feedback.notify(self, "还没名单，先在左边把名单一行一个填上。")
             return
         dst, _ = QFileDialog.getSaveFileName(
@@ -503,9 +589,9 @@ class FormPage(QWidget):
             "Word (*.docx)")
         if not dst:
             return
-        names = ["、".join(p[:2]) if len(p) >= 2 else p[0] for p in rows]
-        # _write_table_docx 期望 names 为「姓名、单位、职务」这种一行文本
-        names = ["、".join(p) for p in rows]
+        # formdoc 每行只填一个合并列（签到表「姓名 / 单位」、交接单「材料名称」），
+        # 所以按映射拼成一行文本；职务/份数/备注也放进这一列，不改 formdoc。
+        names = [roster_picker.doc_row(self.kind.currentData(), e) for e in entries]
         try:
             _write_table_docx(Path(dst), self.kind.currentData(), self.title.text(),
                               self.sub.text(), self.day.text(), names)
