@@ -117,6 +117,35 @@ def test_profile_drives_size_color_and_line(tmp_path):
     assert str(first.runs[0].font.color.rgb) == "C00000"
 
 
+def test_skip_is_color_aware_under_custom_profile(tmp_path):
+    """自定义颜色（C00000）下也要认出自己的版头，第二次不能重复插。
+
+    回归用例：detect() 曾把颜色写死成 FF0000，用户按单位习惯改用深红后，
+    第二次运行认不出自己画的版头，会静默插出两套红头。
+    """
+    prof = rulesmod.load("gb9704")
+    prof = {k: (dict(v) if isinstance(v, dict) else v) for k, v in prof.items()}
+    prof["header"] = {k: dict(v) for k, v in prof["header"].items()}
+    prof["header"]["org_mark"]["color"] = "C00000"
+    prof["header"]["rule"]["color"] = "C00000"
+
+    src = _body_docx(tmp_path / "稿.docx")
+    first = header.apply(src, rules=prof, org="××市人民政府")
+    assert first["skipped"] is False and first["path"]
+    n_first = len(_texts(Path(first["path"])))
+    assert _texts(Path(first["path"])).count("××市人民政府") == 1
+
+    again = header.apply(Path(first["path"]), rules=prof, org="××市人民政府")
+    assert again["skipped"] is True
+    assert again["path"] is None
+    assert "跳过" in again["reason"] and "--force" in again["reason"]
+    # 产物没有被改写：段落数与机关标志次数都不变
+    assert len(_texts(Path(first["path"]))) == n_first
+    assert _texts(Path(first["path"])).count("××市人民政府") == 1
+    # 也没有多出「第二次」产物
+    assert sorted(p.name for p in tmp_path.glob("稿-套红*.docx")) == ["稿-套红.docx"]
+
+
 def test_line_can_be_switched_off(tmp_path):
     """规则集关掉分隔线，文档里就不该有 w:pBdr。"""
     prof = rulesmod.load("gb9704")

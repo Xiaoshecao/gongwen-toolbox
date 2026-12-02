@@ -170,22 +170,24 @@ def _move_to_top(doc, elements: list) -> None:
         body.insert(i, el)
 
 
-def _has_red_run(par) -> bool:
-    """段落里有没有红色文字。"""
+def _has_red_run(par, color: str) -> bool:
+    """段落里有没有指定颜色的文字（默认红头色，可随规则集变）。"""
+    want = str(color).lstrip("#").upper()
     for r in par.runs:
         try:
             c = r.font.color
-            if c is not None and c.rgb is not None and str(c.rgb).upper() == "FF0000":
+            if c is not None and c.rgb is not None and str(c.rgb).upper() == want:
                 return True
         except (AttributeError, ValueError):
             continue
     return False
 
 
-def _has_red_border(par) -> bool:
-    """段落底部有没有红色边框（红色分隔线）。"""
+def _has_red_border(par, color: str) -> bool:
+    """段落底部有没有指定颜色的边框（红头分隔线）。"""
     from docx.oxml.ns import qn
 
+    want = str(color).lstrip("#").upper()
     ppr = par._p.find(qn("w:pPr"))
     if ppr is None:
         return False
@@ -193,17 +195,26 @@ def _has_red_border(par) -> bool:
     if pbdr is None:
         return False
     for edge in pbdr:
-        color = edge.get(qn("w:color")) or ""
-        if str(color).upper() == "FF0000":
+        got = str(edge.get(qn("w:color")) or "").upper()
+        if got == want:
             return True
     return False
 
 
-def detect(doc) -> str:
+def detect(doc, cfg: dict | None = None) -> str:
     """判断文档是否已经有红头。返回命中的依据（空串表示没有）。
 
     判据取「一眼能看见的特征」：版头「…文件」、发文字号、红色横线、红字。
+    颜色不是写死的 FF0000，而是取规则集里的实际颜色——否则用户按
+    单位习惯改成深红（C00000）后，第二次运行就认不出自己画的版头，
+    会静默插出两套。cfg 缺省时退回 FF0000。
     """
+    cfg = cfg or {}
+    org_color = ((cfg.get("org_mark") or {}).get("color")) or "FF0000"
+    rule_color = ((cfg.get("rule") or {}).get("color")) or "FF0000"
+    colors = {str(org_color).lstrip("#").upper(),
+              str(rule_color).lstrip("#").upper()}
+
     paras = list(doc.paragraphs)[:10]
     for p in paras:
         t = (p.text or "").strip()
@@ -211,11 +222,12 @@ def detect(doc) -> str:
             return f"已有版头「{t}」"
         if RE_DOC_NO.search(t):
             return f"已有发文字号「{t}」"
-        if _has_red_border(p):
+        if any(_has_red_border(p, c) for c in colors):
             return "已有红色分隔线"
-        if _has_red_run(p):
+        if any(_has_red_run(p, c) for c in colors):
             return "已有红色文字"
     return ""
+
 
 
 def has_tail_date(doc) -> bool:
@@ -272,7 +284,7 @@ def apply(src: str | Path, out: str | Path | None = None, rules: dict | None = N
                 "elements": []}
 
     if not force:
-        hit = detect(doc)
+        hit = detect(doc, cfg)
         if hit:
             return {"path": None, "skipped": True,
                     "reason": f"{hit}，跳过（要重画用 --force）", "elements": []}
