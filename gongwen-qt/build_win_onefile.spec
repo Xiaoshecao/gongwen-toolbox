@@ -115,3 +115,12 @@ exe = EXE(
     icon=ICON if os.path.exists(ICON) else None,
 )
 
+# #35：单文件 exe 无法内含三文件，构建后在 dist 目录随附（交付时一并拷到 deliverables 同目录）。
+import shutil as _sh35
+
+for _n in ("LICENSE", "THIRD_PARTY_NOTICES.md", "使用说明.txt"):
+    _s = os.path.join(SPECPATH, "..", _n)
+    if not os.path.isfile(_s):
+        raise SystemExit(f"[build_win_onefile.spec] 缺少随包文件 {_n}：{_s}")
+    _sh35.copy2(_s, os.path.join(DISTPATH, _n))
+

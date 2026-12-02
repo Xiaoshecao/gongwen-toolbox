@@ -125,3 +125,19 @@ coll = COLLECT(
     name="公文工具箱",
 )
 
+# #35：随包三文件放到分发包根目录（与 exe 同级，不进 _internal）。
+# PyInstaller 6 的 datas 会落到 _internal，所以这里用构建后 copy。
+import shutil as _sh35
+
+
+def _copy_bundle35(_dest):
+    os.makedirs(_dest, exist_ok=True)
+    for _n in ("LICENSE", "THIRD_PARTY_NOTICES.md", "使用说明.txt"):
+        _s = os.path.join(SPECPATH, "..", _n)
+        if not os.path.isfile(_s):
+            raise SystemExit(f"[build_win.spec] 缺少随包文件 {_n}：{_s}")
+        _sh35.copy2(_s, os.path.join(_dest, _n))
+
+
+_copy_bundle35(os.path.join(DISTPATH, "公文工具箱"))
+
